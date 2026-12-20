@@ -22,6 +22,8 @@ N3-07C/
 │   ├── 03-mo-hinh-du-an.md
 │   ├── 04-mo-hinh-du-lieu.md
 │   └── 05-phac-thao-landing-web-demo.md
+├── src/             # Source code pipeline & thực nghiệm Colab
+├── tests/           # Kiểm thử & xác minh (chống rò dữ liệu, chống vòng lặp, chỉ số)
 └── web/
     ├── index.html   # Landing page
     └── demo.html    # Web demo 4 tab (dữ liệu mô phỏng)
