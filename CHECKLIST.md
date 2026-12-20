@@ -29,8 +29,8 @@
 - [x] Chạy Notebook G1 trên `v1.0-mini` để kiểm tra trọn vòng
 - [x] Tải `v1.0-trainval_meta.tgz` & chú thích CODA (`corner_case.json`, `nuscenes_indices.json`) lên Drive
 - [x] Chạy Notebook G1 trên `v1.0-trainval` (34.149 frame, 0 trùng scene, 134/134 CODA khớp), hiệu chỉnh & chốt ngưỡng R1 (`18.32%`), R2 (`6.11%`), R3 (`4.89%`), R4 (`29.33%`)
-- [ ] Tải xong 10 phần LiDAR blobs (`samples/LIDAR_TOP` của `v1.0-trainval`) lên Drive để chạy G2–G4
-- **Gate G1 (ĐẠT phần GT/Splits/EDA; chờ 10 LiDAR blobs cho G2):** 100% keyframe có `GT_TAG`, test chống rò dữ liệu pass, thống kê R1–R4 đã hiệu chỉnh.
+- [x] Tải xong 10 phần LiDAR blobs (`samples/LIDAR_TOP` của `v1.0-trainval`, Part 01–10) lên Drive
+- **Gate G1 (ĐẠT 100%):** Đủ 10/10 phần LiDAR `v1.0-trainval`, 100% keyframe có `GT_TAG` đã hiệu chỉnh, 134/134 CODA khớp, 0 trùng `scene`.
 
 ---
 
