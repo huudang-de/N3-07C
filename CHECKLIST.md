@@ -1,0 +1,84 @@
+# Checklist triển khai dự án — N3-07C (v2)
+
+> **RareFrame Miner** · Dự án cá nhân · Google Colab + Drive · Đánh giá 2 lớp (Ground truth + Thực nghiệm huấn luyện)
+
+---
+
+## Hoàn thành trước đó (Phân tích & thiết kế)
+- [x] Viết bộ tài liệu v2 (`01` Tổng quan, `02` BRD, `03` Mô hình dự án, `04` Mô hình dữ liệu, `05` Phác thảo web)
+- [x] Tạo Landing page (`web/index.html`) và Web demo 4 tab (`web/demo.html`)
+- [x] Khởi tạo repo GitHub (`huudang-de/N3-07C`), `README.md`, thư mục `src/`, `tests/`
+- [x] Bật GitHub Pages cho landing page & web demo
+
+---
+
+## G0. Chuẩn bị môi trường (Colab + Drive)
+- [ ] Đăng ký tài khoản nuScenes & kiểm tra dung lượng Google Drive (cần trống ~40 GB)
+- [ ] Tạo `src/config.yaml` (ngưỡng R1–R4, trọng số `w`, `β`, `Δt = 3 s`, `N0 = 4000`, `M = 2000`, 3 seed)
+- [ ] Tạo Notebook G0 trên Colab: mount Drive, cài `nuscenes-devkit`, `pyarrow`
+- [ ] Cài thử framework 3D (`OpenPCDet` hoặc `mmdetection3d`), chọn bản chạy ổn định nhất trên Colab GPU
+- [ ] Tải `v1.0-mini` lên Drive và chạy thử train **1 epoch PointPillars (1 sweep)** + lưu/load lại checkpoint từ Drive
+- **Gate G0:** Train và resume thành công 1 epoch trên `v1.0-mini`, đo được thời gian trung bình/epoch.
+
+---
+
+## G1. Dữ liệu, phân chia `scene` & Ground truth
+- [ ] Viết script tải từng blob `v1.0-trainval`, chỉ giải nén `samples/LIDAR_TOP` + metadata rồi xoá file nén (kiểm tra tổng dung lượng)
+- [ ] Trích bảng `FRAME_META` (token, scene, location, timestamp, `local_hour`, đường dẫn LiDAR)
+- [ ] Chia `SPLIT_ASSIGN` **theo scene**: `val` (chính thức), `n0` (~4.000 frame), `calib` (~10% scene train), `pool` (phần train còn lại)
+- [ ] Viết test trong `tests/` kiểm tra **0 trùng `scene`** giữa `n0`, `calib`, `pool`, `val` và tái lập theo seed
+- [ ] Chạy EDA trên tập train: phân phối lớp (đối chiếu nhóm Few của LT3D), khoảng cách vs `num_lidar_pts`, phân vị số vật thể (P95), từ khoá `rain`/`night` trong `scene.description`
+- [ ] Chốt ngưỡng GT và sinh `OBJECT_GT`, `CLASS_STAT`, `GT_TAG` cho 100% keyframe
+- [ ] Tải chú thích CODA, ghép phần nuScenes (134 cảnh) về `sample_token` → bảng `CODA_MATCH` (ghi rõ tỉ lệ ghép được)
+- **Gate G1:** 100% keyframe có `GT_TAG`, test chống rò dữ liệu pass, thống kê R1–R4 hợp lý.
+
+---
+
+## G2. Huấn luyện mô hình base A & suy luận trên `pool`
+- [ ] Tạo danh sách `TRAIN_SUBSET` cho nhánh **A** (`N0 = 4.000` frame từ `n0`)
+- [ ] Train nhánh **A** (PointPillars, 1 sweep) với **3 seed**, checkpoint mỗi epoch lên Drive
+- [ ] Lưu đầy đủ metadata vào `MODEL_RUN` (kiến trúc, dataset, 10 class, seed, cấu hình, giấy phép)
+- [ ] Đánh giá nhánh **A** trên tập `val` chính thức → bảng `EVAL_RESULT` (mốc tham chiếu ban đầu)
+- [ ] Chạy suy luận mô hình A trên `calib` và `pool`, lưu `PREDICTION` **sau NMS với `score ≥ 0.1`** + đếm `pts_in_box` từ point cloud
+- **Gate G2:** Có đủ 3 checkpoint nhánh A, bảng `EVAL_RESULT` của A, và `PREDICTION` đầy đủ cho `calib` + `pool`.
+
+---
+
+## G3. Miner không nhìn nhãn & Đánh giá Lớp A
+- [ ] Viết pipeline trích `FRAME_SIGNAL` từ `PREDICTION` + point cloud + `FRAME_META` (tuyệt đối không đọc nhãn hay `scene.description`)
+- [ ] Viết test trong `tests/` kiểm tra **chống vòng lặp** (miner không truy cập bảng nhãn/GT) và Auto QC 3D (`z`, kích thước box)
+- [ ] Tính cường độ `s_r1..s_r4` (`Max` cho R1′, đếm/tỉ lệ cho R2′, phân vị cho R3′, nhiễu gần + giờ địa phương cho R4′)
+- [ ] Tinh chỉnh trọng số `w`, `β` trên tập `calib`, khoá cấu hình lại
+- [ ] Chấm điểm `MINER_SCORE` trên `pool`, xếp hạng có phạt trùng `scene` (`× 0.85^k`) + **giãn thời gian `Δt ≥ 3 s`**
+- [ ] Sinh `MINER_SCORE` cho miner theo nhãn (dùng cho nhánh B)
+- [ ] Tự duyệt nhanh 30–50 mẫu Top-K (Tab 2 demo) để đo `t_review` thật (`HUMAN_AUDIT`) và kiểm tra lỗi trực quan
+- [ ] Tính `MINING_METRIC` trên `pool`: Baseline (ngẫu nhiên) vs Pilot (Miner) tại `K = 50, 100, 500` — Precision@K, Recall@K (nuScenes GT & CODA), Rare/hour
+- [ ] Viết test kiểm tra công thức tính chỉ số trong `tests/`
+- **Gate G3:** Pilot vượt baseline ở Precision@K, Recall@K và Rare/hour; có kết quả đối chiếu CODA.
+
+---
+
+## G4. Thực nghiệm huấn luyện — Lớp B
+- [ ] Tạo 3 tập `TRAIN_SUBSET` có **cùng đúng 6.000 frame** (`N0 = 4.000` + `M = 2.000` từ `pool`):
+  - [ ] **A+:** `4.000 + 2.000` ngẫu nhiên (baseline công bằng)
+  - [ ] **B:** `4.000 + Top-2.000` miner theo nhãn
+  - [ ] **C:** `4.000 + Top-2.000` miner không nhìn nhãn
+- [ ] Chạy test xác nhận 3 nhánh bằng đúng số frame và không chứa scene của `val`
+- [ ] Train nhánh **A+** (3 seed, cùng cấu hình/augmentation) → đánh giá trên `val`
+- [ ] Train nhánh **B** (3 seed) → đánh giá trên `val`
+- [ ] Train nhánh **C** (3 seed) → đánh giá trên `val`
+- [ ] *(Tuỳ chọn)* Chạy thêm biến thể trộn (vd `1.000 ca hiếm + 1.000 ngẫu nhiên`) nếu chọn 100% ca hiếm làm giảm AP lớp phổ biến (`car`, `pedestrian`)
+- [ ] *(Tuỳ chọn)* Train nhánh **D** (toàn bộ `train`) làm mức trần tham chiếu
+- [ ] Tổng hợp `EVAL_RESULT` (trung bình ± độ lệch chuẩn qua 3 seed) theo các lát cắt: tổng (`mAP`, `NDS`), 5 lớp ít, khoảng cách `> 40 m`, mưa/đêm
+- [ ] Phân tích **4 nguồn lỗi** (GT, cảm biến, ngưỡng/NMS, mô hình) và kiểm tra điều kiện kết luận `Δ > std`
+- **Gate G4:** Có đủ bảng kết quả 3 seed cho A, A+, B, C và kết luận rõ ràng (kể cả khi Δ không vượt std).
+
+---
+
+## G5. Nối web demo & Bàn giao
+- [ ] Xuất `frames.json` (tập `pool` thật) và `eval_summary.json` (bảng tổng hợp Lớp B thật) từ Colab
+- [ ] Nối dữ liệu thật vào `web/demo.html` và điền số thật vào bảng kết quả trong `web/index.html`
+- [ ] Cập nhật `README.md` với hướng dẫn chạy lại từng notebook theo thứ tự
+- [ ] Rà soát toàn bộ tiêu chí nghiệm thu trong `02-brd.md` (mục 11)
+- [ ] Đẩy bản hoàn thiện lên GitHub và kiểm tra lại link GitHub Pages
+- **Gate G5:** Reproducible từ README, số liệu trên web khớp hoàn toàn báo cáo.
