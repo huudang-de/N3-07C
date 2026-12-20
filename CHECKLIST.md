@@ -35,25 +35,21 @@
 ---
 
 ## G2. Huấn luyện mô hình base A & suy luận trên `pool`
-- [ ] Tạo danh sách `TRAIN_SUBSET` cho nhánh **A** (`N0 = 4.000` frame từ `n0`)
-- [ ] Train nhánh **A** (PointPillars, 1 sweep) với **3 seed**, checkpoint mỗi epoch lên Drive
-- [ ] Lưu đầy đủ metadata vào `MODEL_RUN` (kiến trúc, dataset, 10 class, seed, cấu hình, giấy phép)
-- [ ] Đánh giá nhánh **A** trên tập `val` chính thức → bảng `EVAL_RESULT` (mốc tham chiếu ban đầu)
-- [ ] Chạy suy luận mô hình A trên `calib` và `pool`, lưu `PREDICTION` **sau NMS với `score ≥ 0.1`** + đếm `pts_in_box` từ point cloud
+- [x] Viết script suy luận không nhìn nhãn (`src/training/infer_pp.py`): xuất `PREDICTION` sau NMS (`score ≥ 0.10`) + `pts_in_box` + `pc_stats.parquet`
+- [x] Tạo Notebook G2+G3 (`src/mining/G2_G3_trainA_mine_evalA.ipynb`) hỗ trợ tự động resume từ Drive
+- [ ] Train nhánh **A** (`N0 = 4.008` frame, 3 seed) trên `v1.0-trainval`, lưu metadata `MODEL_RUN` và checkpoint mỗi epoch lên Drive
+- [ ] Đánh giá nhánh **A** trên tập `val` chính thức → bảng `EVAL_RESULT`
+- [ ] Chạy suy luận mô hình A trên `calib` + `pool` (`v1.0-trainval`) → lưu `PREDICTION` & `pc_stats`
 - **Gate G2:** Có đủ 3 checkpoint nhánh A, bảng `EVAL_RESULT` của A, và `PREDICTION` đầy đủ cho `calib` + `pool`.
 
 ---
 
 ## G3. Miner không nhìn nhãn & Đánh giá Lớp A
-- [ ] Viết pipeline trích `FRAME_SIGNAL` từ `PREDICTION` + point cloud + `FRAME_META` (tuyệt đối không đọc nhãn hay `scene.description`)
-- [ ] Viết test trong `tests/` kiểm tra **chống vòng lặp** (miner không truy cập bảng nhãn/GT) và Auto QC 3D (`z`, kích thước box)
-- [ ] Tính cường độ `s_r1..s_r4` (`Max` cho R1′, đếm/tỉ lệ cho R2′, phân vị cho R3′, nhiễu gần + giờ địa phương cho R4′)
-- [ ] Tinh chỉnh trọng số `w`, `β` trên tập `calib`, khoá cấu hình lại
-- [ ] Chấm điểm `MINER_SCORE` trên `pool`, xếp hạng có phạt trùng `scene` (`× 0.85^k`) + **giãn thời gian `Δt ≥ 3 s`**
-- [ ] Sinh `MINER_SCORE` cho miner theo nhãn (dùng cho nhánh B)
+- [x] Viết miner không nhìn nhãn (`src/mining/label_free_miner.py`), miner theo nhãn cho nhánh B (`src/mining/label_based_miner.py`), và bộ đánh giá Lớp A (`src/eval/eval_layer_a.py`)
+- [x] Viết test trong `tests/test_mining_and_eval_a.py`: kiểm tra **chống vòng lặp (AST)**, giãn thời gian `Δt ≥ 3 s`, công thức Precision@K / Recall@K / Rare/hour, và kích thước bằng nhau của các nhánh G4 (đã pass cục bộ)
+- [ ] Chạy thử trọn vòng Notebook G2+G3 trên `v1.0-mini`
 - [ ] Tự duyệt nhanh 30–50 mẫu Top-K (Tab 2 demo) để đo `t_review` thật (`HUMAN_AUDIT`) và kiểm tra lỗi trực quan
-- [ ] Tính `MINING_METRIC` trên `pool`: Baseline (ngẫu nhiên) vs Pilot (Miner) tại `K = 50, 100, 500` — Precision@K, Recall@K (nuScenes GT & CODA), Rare/hour
-- [ ] Viết test kiểm tra công thức tính chỉ số trong `tests/`
+- [ ] Chạy Notebook G2+G3 trên `v1.0-trainval`: hiệu chỉnh trọng số trên `calib`, tính `MINING_METRIC` (nuScenes GT & CODA), xuất `train_subset_{A,A_plus,B,C}.json`
 - **Gate G3:** Pilot vượt baseline ở Precision@K, Recall@K và Rare/hour; có kết quả đối chiếu CODA.
 
 ---
