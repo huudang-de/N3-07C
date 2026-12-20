@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RareFrame Miner — Web demo v2 (N3-07C)</title>
+<style>
+:root{--bg:#0f0b1a;--panel:#171226;--panel2:#1f1833;--line:#2c2445;--text:#ece8f6;--muted:#9a91b5;--acc:#8b5cf6;--acc2:#22d3ee;
+--R1:#f59e0b;--R2:#22d3ee;--R3:#f472b6;--R4:#60a5fa;--CODA:#a855f7;--ok:#22c55e;--bad:#ef4444;--unsure:#eab308}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.brand{font-weight:700;font-size:16px}.brand a{color:inherit;text-decoration:none}
+.brand small{color:var(--muted);font-weight:400;margin-left:8px;font-size:12px}
+.tabs{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.tabs button{background:none;border:1px solid transparent;color:var(--muted);padding:7px 13px;border-radius:8px;cursor:pointer;font:inherit}
+.tabs button.on{background:var(--panel2);border-color:var(--line);color:var(--text)}
+main{padding:16px 20px}
+section.tab{display:none}section.tab.on{display:block}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{margin:0 0 10px;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 13px}
+.stat b{display:block;font-size:17px}.stat span{color:var(--muted);font-size:12px}
+.explore{display:grid;grid-template-columns:255px minmax(0,1fr) 520px;gap:14px;align-items:start}
+@media (max-width:1320px){.explore{grid-template-columns:255px minmax(0,1fr)}.explore .viewer{grid-column:1/-1}}
+label.row{display:flex;align-items:center;gap:8px;margin:6px 0;cursor:pointer;font-size:13px}
+.field{margin:9px 0}.field>span{display:block;color:var(--muted);font-size:12px;margin-bottom:4px}
+select,input[type=number],input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font:inherit}
+input[type=range]{width:100%}
+.tablewrap{max-height:calc(100vh - 215px);overflow:auto;padding:0}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel2);color:var(--muted);font-weight:600;font-size:12px}
+tbody tr{cursor:pointer}tbody tr:hover{background:#ffffff08}tbody tr.sel{background:#8b5cf622}
+.chip{display:inline-block;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;margin-right:3px;color:#0f0b1a}
+.chip.R1{background:var(--R1)}.chip.R2{background:var(--R2)}.chip.R3{background:var(--R3)}.chip.R4{background:var(--R4)}
+.chip.CODA{background:var(--CODA);color:#fff}
+.badge{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;font-weight:600}
+.badge.hit{background:#14532d;color:#86efac}.badge.fp{background:#7f1d1d;color:#fca5a5}.badge.fn{background:#713f12;color:#fde047}.badge.tn{background:var(--panel2);color:var(--muted)}
+.mono{font-family:Consolas,monospace;font-size:12px}
+.muted{color:var(--muted)}
+canvas{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:8px 0;align-items:center}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.kv{display:grid;grid-template-columns:115px 1fr;gap:4px 10px;font-size:13px;margin:8px 0}
+.kv div:nth-child(odd){color:var(--muted)}
+.split2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media (max-width:640px){.split2{grid-template-columns:1fr}}
+.box{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px}
+.box h4{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+ul.ev{margin:4px 0;padding-left:16px;font-size:12.5px}ul.ev li{margin:3px 0}
+.btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:7px 13px;border-radius:8px;cursor:pointer;font:inherit}
+.btn:hover{border-color:var(--acc)}.btn.pri{background:var(--acc);border-color:var(--acc)}
+.btn.ok{background:#14532d;border-color:var(--ok)}.btn.bad{background:#7f1d1d;border-color:var(--bad)}.btn.un{background:#713f12;border-color:var(--unsure)}
+.review{display:grid;grid-template-columns:minmax(0,580px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1000px){.review{grid-template-columns:1fr}}
+.bar{height:8px;background:var(--panel2);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--acc)}
+.decide{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.timer{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(350px,1fr));gap:14px}
+.hbar{display:grid;grid-template-columns:105px 1fr 64px;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.hbar .track{height:18px;background:var(--panel2);border-radius:6px;overflow:hidden}
+.hbar .track i{display:block;height:100%}
+.big{font-size:28px;font-weight:700}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.warn{background:#713f1233;border:1px solid #eab30866;color:#fde68a;padding:10px 14px;border-radius:10px;font-size:13px;margin-bottom:14px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><a href="index.html">◆ RareFrame Miner</a><small>N3-07C · Demo v2 (Ground truth + Thực nghiệm huấn luyện)</small></div>
+  <nav class="tabs">
+    <button data-tab="explore" class="on">1. Khám phá (GT vs Miner)</button>
+    <button data-tab="audit">2. Duyệt mẫu (đo t_review)</button>
+    <button data-tab="metricsA">3. Chỉ số · Lớp A</button>
+    <button data-tab="expB">4. Thực nghiệm · Lớp B</button>
+  </nav>
+</header>
+
+<main>
+  <div class="stats" id="stats"></div>
+
+  <!-- TAB 1: EXPLORE -->
+  <section class="tab on" id="tab-explore">
+    <div class="explore">
+      <aside class="card">
+        <h3>Bộ lọc</h3>
+        <div id="tagFilters"></div>
+        <div class="field"><span>Trạng thái khớp (Top-<b id="topKLab">50</b>)</span>
+          <select id="fMatch">
+            <option value="">Tất cả frame</option>
+            <option value="hit">Trúng GT (trong Top-K & có GT)</option>
+            <option value="fp">Báo nhầm FP (trong Top-K, không GT)</option>
+            <option value="fn">Bỏ sót FN (ngoài Top-K, có GT)</option>
+            <option value="coda">Có trong CODA</option>
+          </select>
+        </div>
+        <div class="field"><span>Địa điểm</span><select id="fLoc"><option value="">Tất cả</option></select></div>
+        <div class="field"><span>Tìm scene / token</span><input type="text" id="fQ" placeholder="scene-0061…"></div>
+
+        <h3 style="margin-top:16px">Trọng số Miner (không nhìn nhãn)</h3>
+        <div class="field"><span>w_R1′ (lớp ít / bất định / cụm lạ): <b id="vw1">1.0</b></span><input type="range" id="w1" min="0" max="2" step="0.1" value="1"></div>
+        <div class="field"><span>w_R2′ (pred xa, ít điểm): <b id="vw2">0.8</b></span><input type="range" id="w2" min="0" max="2" step="0.1" value="0.8"></div>
+        <div class="field"><span>w_R3′ (nhiều box dự đoán): <b id="vw3">0.6</b></span><input type="range" id="w3" min="0" max="2" step="0.1" value="0.6"></div>
+        <div class="field"><span>w_R4′ (nhiễu mưa / giờ đêm): <b id="vw4">0.7</b></span><input type="range" id="w4" min="0" max="2" step="0.1" value="0.7"></div>
+        <div class="field"><span>β (thưởng trùng nhiều tín hiệu): <b id="vwb">0.3</b></span><input type="range" id="wb" min="0" max="1" step="0.05" value="0.3"></div>
+        <button class="btn pri" id="applyW" style="width:100%">Chấm điểm & xếp hạng lại</button>
+        <div class="note">Miner chỉ dùng dự đoán mô hình A, point cloud, giờ địa phương — không đọc box nhãn hay mô tả scene.</div>
+      </aside>
+
+      <div class="card tablewrap">
+        <table>
+          <thead><tr><th>Hạng</th><th>Sample</th><th>Scene</th><th>GT (chỉ để chấm)</th><th>Tín hiệu Miner</th><th>Điểm</th><th>Khớp</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+
+      <div class="card viewer">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0">So sánh BEV: Dự đoán mô hình A vs Box nhãn GT</h3>
+          <div style="display:flex;gap:10px">
+            <label class="row" style="margin:0"><input type="checkbox" id="showPred" checked> Dự đoán A</label>
+            <label class="row" style="margin:0"><input type="checkbox" id="showGT" checked> Box nhãn GT</label>
+          </div>
+        </div>
+        <canvas id="bev" width="900" height="900"></canvas>
+        <div class="legend">
+          <span><i style="background:var(--R1)"></i>GT lớp hiếm / cụm lạ</span>
+          <span><i style="background:var(--R2)"></i>Xa, ít điểm</span>
+          <span><i style="background:#a78bfa"></i>Box dự đoán A (nét liền)</span>
+          <span><i style="background:#86efac"></i>Box nhãn GT (nét đứt)</span>
+        </div>
+        <div id="detail" class="muted">Chọn một frame trong bảng.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: HUMAN AUDIT (measure t_review) -->
+  <section class="tab" id="tab-audit">
+    <div class="toolbar card">
+      <span>Duyệt nhanh Top-</span>
+      <select id="aN" style="width:80px"><option>20</option><option selected>30</option><option>50</option></select>
+      <button class="btn pri" id="buildAudit">Tạo phiên kiểm tra trực quan</button>
+      <span class="muted" style="margin-left:auto">Vai trò v2: đo thời gian xem trung bình (<b>t_review</b>) cho công thức ca hiếm/giờ và kiểm tra lỗi tín hiệu — <b>không dùng để tạo GT</b>.</span>
+    </div>
+    <div id="auditEmpty" class="card muted">Bấm "Tạo phiên kiểm tra trực quan" để đo t_review (mặc định Tab 3 dùng 25s/frame nếu chưa đo).</div>
+    <div class="review" id="auditBox" hidden>
+      <div class="card"><canvas id="abev" width="900" height="900"></canvas></div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3 style="margin:0">Mẫu kiểm tra <span id="aPos"></span></h3>
+          <div class="timer" id="aTimer">0.0s</div>
+        </div>
+        <div class="bar" style="margin:10px 0"><i id="aProg" style="width:0"></i></div>
+        <div id="aInfo"></div>
+        <div class="decide">
+          <button class="btn ok" data-ad="valid">✓ Tín hiệu hợp lý <kbd>1</kbd></button>
+          <button class="btn bad" data-ad="noise">✗ Nhiễu / lỗi tín hiệu <kbd>2</kbd></button>
+          <button class="btn un" data-ad="unsure">? Không rõ <kbd>3</kbd></button>
+        </div>
+        <div class="decide">
+          <button class="btn" id="aPrev">← Trước</button>
+          <button class="btn" id="aNext">Sau →</button>
+          <button class="btn" id="aReset">Xoá phiên đo</button>
+        </div>
+        <div class="note" id="aSummary"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: METRICS LAYER A -->
+  <section class="tab" id="tab-metricsA">
+    <div class="toolbar card">
+      <span><b>K mặc định</b> (bảng Khám phá):</span>
+      <select id="mK" style="width:85px"><option>20</option><option selected>50</option><option>100</option></select>
+      <span style="margin-left:10px">t_review (giây/frame):</span>
+      <input type="number" id="tRev" value="25" min="1" max="300" style="width:75px">
+      <button class="btn" id="useMeasured" title="Lấy từ Tab 2">Lấy từ Tab 2</button>
+      <span style="margin-left:10px">Thời gian chạy miner (phút):</span>
+      <input type="number" id="mMin" value="6" min="0" max="600" style="width:70px">
+      <button class="btn" id="exportCsv" style="margin-left:auto">Xuất CSV Top-K vs GT</button>
+    </div>
+    <div class="warn">Dữ liệu hiện tại là <b>mô phỏng 240 frame</b> (cấu trúc giống tập <code>pool</code> của nuScenes) để kiểm tra logic tính Precision@K, Recall@K và Rare/hour theo GT độc lập. Khi có file xuất từ Colab, thay khối sinh dữ liệu bằng <code>frames.json</code>.</div>
+    <div id="metricsBox" class="metrics"></div>
+  </section>
+
+  <!-- TAB 4: TRAINING EXPERIMENT LAYER B -->
+  <section class="tab" id="tab-expB">
+    <div class="toolbar card">
+      <span><b>Thiết lập:</b> PointPillars · 1 sweep LiDAR · N₀ = 4.000, M = 2.000 (cùng 6.000 frame train cho A+, B, C) · 3 seed · đánh giá trên val chính thức nuScenes.</span>
+      <label class="row" style="margin:0 0 0 auto">
+        <input type="checkbox" id="mockExp"> Xem bố cục bằng số minh hoạ (không phải kết quả thật)
+      </label>
+    </div>
+    <div id="expBanner"></div>
+    <div id="expContent"></div>
+  </section>
+</main>
+
+<script>
+/* ===================== 1. DỮ LIỆU MÔ PHỎNG (TÁCH BIỆT GT VÀ TÍN HIỆU MINER) ===================== */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rnd=mulberry32(42);
+const pick=arr=>{const tot=arr.reduce((s,a)=>s+a[1],0);let x=rnd()*tot;for(const a of arr){x-=a[1];if(x<=0)return a[0]}return arr[arr.length-1][0]};
+const hex=n=>Array.from({length:n},()=>Math.floor(rnd()*16).toString(16)).join('');
+
+const CLASSES=[['car',40],['pedestrian',22],['barrier',12],['traffic_cone',8],['truck',6],['bicycle',2],['motorcycle',2],['bus',2],
+ ['construction_vehicle',1.2],['trailer',1.5],['construction_worker',.4],['stroller',.15],['wheelchair',.08],['police',.12],['ambulance',.05],['animal',.12],['debris',.18]];
+const LT3D_FEW=new Set(['construction_worker','stroller','wheelchair','police','ambulance','animal','debris']);
+const DET10=new Set(['car','pedestrian','barrier','traffic_cone','truck','bicycle','motorcycle','bus','construction_vehicle','trailer']);
+const RARE_IN_10=new Set(['construction_vehicle','bicycle','motorcycle','trailer','bus']);
+const SIZE={car:[1.9,4.6],pedestrian:[.7,.7],barrier:[.5,2.5],traffic_cone:[.4,.4],truck:[2.5,7],bicycle:[.6,1.7],motorcycle:[.8,2.1],bus:[2.9,11],
+ construction_vehicle:[2.8,6.5],trailer:[2.9,12],construction_worker:[.7,.7],stroller:[.6,.9],wheelchair:[.7,1.1],police:[2,4.9],ambulance:[2.3,6.2],animal:[.5,1],debris:[1,1]};
+const LOCS=['boston-seaport','singapore-onenorth','singapore-queenstown','singapore-hollandvillage'];
+const PHRASES=['Wait at intersection','Peds crossing','Parking lot','Construction zone','Turn left','Bus stop','Narrow street','Lane change','Big truck','Ped on sidewalk'];
+const TAGS={R1:'Lớp hiếm',R2:'Xa, ít điểm',R3:'Cảnh đông',R4:'Mưa / đêm'};
+
+const FRAMES=[];
+for(let s=0;s<30;s++){
+  const rain=rnd()<.11, night=rnd()<.10, crowded=rnd()<.10;
+  const loc=LOCS[Math.floor(rnd()*4)];
+  const localHour=night?(rnd()<.6?20+Math.floor(rnd()*4):Math.floor(rnd()*5)):7+Math.floor(rnd()*11);
+  // thỉnh thoảng scene.description quên ghi night dù giờ tối (hoặc ngược lại) để mô phỏng sai số thực tế
+  const descNight=night?(rnd()<.92):(rnd()<.03);
+  const descRain=rain?(rnd()<.90):(rnd()<.02);
+  const desc=[PHRASES[Math.floor(rnd()*PHRASES.length)],PHRASES[Math.floor(rnd()*PHRASES.length)],descRain?'Rain':null,descNight?'Night':null].filter(Boolean).join(', ');
+  const scene='scene-'+String(101+s*23).padStart(4,'0');
+  const t0=1532402927000+s*3.6e6;
+
+  for(let f=0;f<8;f++){
+    const n=4+Math.floor(rnd()*24)+(crowded?26+Math.floor(rnd()*24):0);
+    const gtObjs=[], preds=[];
+    let unmatched=0;
+    for(let i=0;i<n;i++){
+      const cls=pick(CLASSES);
+      const dist=3+Math.pow(rnd(),1.6)*67, ang=rnd()*Math.PI*2;
+      let pts=Math.round(9000/Math.pow(dist,1.6)*(.4+rnd()));
+      if(rnd()<.03)pts=Math.round(pts*.14);
+      if(rain)pts=Math.round(pts*.78);
+      const x=Math.cos(ang)*dist, y=Math.sin(ang)*dist, yaw=rnd()*Math.PI;
+      gtObjs.push({cls,dist,x,y,yaw,pts});
+
+      // Mô phỏng dự đoán của mô hình base A (chỉ nhận 10 lớp chuẩn, không nhìn nhãn)
+      if(LT3D_FEW.has(cls)){
+        // Lớp ngoài 10 lớp chuẩn: hay bị bỏ sót thành cụm điểm lạ hoặc dự đoán độ tin cậy thấp
+        if(pts>=8 && rnd()<.65) unmatched++;
+        else if(rnd()<.55) preds.push({cls:'pedestrian',score:.22+rnd()*.24,x:x+(rnd()-.5)*.4,y:y+(rnd()-.5)*.4,dist,yaw,pts});
+      }else{
+        const pDet=Math.max(.18, .92 - dist/95 - (pts<=5?.32:0) - (rain?.08:0));
+        if(rnd()<pDet){
+          const sc=Math.min(.98, Math.max(.18, .88 - dist/105 - (pts<=5?.28:0) + (rnd()-.5)*.22));
+          preds.push({cls,score:sc,x:x+(rnd()-.5)*.35,y:y+(rnd()-.5)*.35,dist:dist+(rnd()-.5)*.4,yaw:yaw+(rnd()-.5)*.1,pts:Math.max(1,pts+Math.round((rnd()-.5)*2))});
+        }else if(pts>=12 && rnd()<.25){
+          unmatched++;
+        }
+      }
+    }
+    // Một vài dự đoán báo nhầm (FP) từ mô hình base
+    const nFP=Math.floor(rnd()*2.2)+(rain?1:0);
+    for(let k=0;k<nFP;k++){
+      const d=10+rnd()*50, a=rnd()*Math.PI*2;
+      preds.push({cls:rnd()<.3?'traffic_cone':'pedestrian',score:.21+rnd()*.25,x:Math.cos(a)*d,y:Math.sin(a)*d,dist:d,yaw:rnd()*3,pts:Math.floor(2+rnd()*8)});
+    }
+    const nearNoise=(rain?.14+rnd()*.16:.01+rnd()*.045)+(rnd()<.03?.12:0);
+    // CODA: gắn cờ cho một phần frame có vật thể corner case (animal/debris/stroller/wheelchair/ambulance)
+    const hasCorner=gtObjs.some(o=>['animal','debris','stroller','wheelchair','ambulance'].includes(o.cls));
+    const isCoda=hasCorner && rnd()<.55;
+
+    FRAMES.push({token:hex(32),scene,loc,desc,descRain,descNight,localHour,nearNoise,ts:t0+f*500,gtObjs,preds,unmatched,isCoda,seed:Math.floor(rnd()*1e9)});
+  }
+}
+
+/* ===================== 2. SINH GT (CHỈ ĐỂ CHẤM) + MINER KHÔNG NHÌN NHÃN ===================== */
+const W={R1:1.0,R2:0.8,R3:0.6,R4:0.7,beta:0.3};
+let P95_GT=0, RANKED=[], BASELINE=[];
+
+function buildGT(){
+  const ns=FRAMES.map(f=>f.gtObjs.length).sort((a,b)=>a-b);
+  P95_GT=ns[Math.floor(.95*(ns.length-1))];
+  FRAMES.forEach(f=>{
+    const gt={};
+    const rare=f.gtObjs.filter(o=>LT3D_FEW.has(o.cls));
+    if(rare.length){const c={};rare.forEach(o=>c[o.cls]=(c[o.cls]||0)+1);gt.R1=Object.entries(c).map(([k,v])=>`${k} ×${v}`).join(', ')}
+    const fs=f.gtObjs.filter(o=>o.dist>40&&o.pts<=5);
+    if(fs.length)gt.R2=`${fs.length} box nhãn > 40 m, ≤ 5 pts`;
+    if(f.gtObjs.length>=P95_GT)gt.R3=`${f.gtObjs.length} box nhãn (≥ P95 = ${P95_GT})`;
+    if(f.descRain||f.descNight)gt.R4=[f.descRain&&'rain',f.descNight&&'night'].filter(Boolean).join(' + ')+' trong scene.description';
+    f.gt=gt; f.isRareGT=Object.keys(gt).length>0;
+  });
+}
+
+function runMiner(){
+  // Chỉ đọc f.preds, f.unmatched, f.nearNoise, f.localHour — KHÔNG đọc f.gtObjs, f.desc, f.gt
+  const nPredArr=FRAMES.map(f=>f.preds.filter(p=>p.score>.3).length).sort((a,b)=>a-b);
+  const p95Pred=nPredArr[Math.floor(.95*(nPredArr.length-1))];
+  const noiseArr=FRAMES.map(f=>f.nearNoise).sort((a,b)=>a-b);
+  const p90Noise=noiseArr[Math.floor(.90*(noiseArr.length-1))];
+  let maxFS=1;
+  FRAMES.forEach(f=>{f._fsPred=f.preds.filter(p=>p.dist>40&&p.pts<=5);maxFS=Math.max(maxFS,f._fsPred.length)});
+
+  FRAMES.forEach(f=>{
+    const sig={};
+    const nRareP=f.preds.filter(p=>RARE_IN_10.has(p.cls)).length;
+    const nUnc=f.preds.filter(p=>p.score>=.2&&p.score<=.5).length;
+    const s1=Math.min(1, .35*Math.min(1,f.unmatched/2) + .35*Math.min(1,nUnc/4) + .30*Math.min(1,nRareP/2));
+    if(s1>=.30) sig.R1={s:s1,ev:`${f.unmatched} cụm lạ · ${nUnc} box bất định · ${nRareP} pred lớp ít`};
+
+    const s2=f._fsPred.length/maxFS;
+    if(f._fsPred.length) sig.R2={s:s2,ev:`${f._fsPred.length} box dự đoán > 40 m với ≤ 5 điểm`};
+
+    const nP=f.preds.filter(p=>p.score>.3).length;
+    const pct=nPredArr.filter(v=>v<=nP).length/nPredArr.length;
+    if(nP>=p95Pred) sig.R3={s:pct,ev:`${nP} box dự đoán (≥ P95 = ${p95Pred})`};
+
+    const isNightH=f.localHour>=19||f.localHour<=5;
+    const isRainN=f.nearNoise>=p90Noise;
+    const s4=(isNightH&&isRainN)?1:(isNightH||isRainN)?.75:0;
+    if(s4>0) sig.R4={s:s4,ev:[isRainN&&`nhiễu gần ${(f.nearNoise*100).toFixed(0)}%`,isNightH&&`giờ địa phương ${f.localHour}h`].filter(Boolean).join(' + ')};
+
+    f.sig=sig; f.nSig=Object.keys(sig).length;
+    f.score=Object.entries(sig).reduce((sum,[k,v])=>sum+W[k]*v.s,0) + W.beta*Math.max(0,f.nSig-1);
+  });
+
+  // Xếp hạng có phạt trùng scene (0.85^k)
+  const rem=[...FRAMES].sort((a,b)=>b.score-a.score), seen={}; RANKED=[];
+  while(rem.length){
+    let bi=0,bv=-1;
+    for(let i=0;i<rem.length;i++){const v=rem[i].score*Math.pow(.85,seen[rem[i].scene]||0);if(v>bv){bv=v;bi=i}}
+    const f=rem.splice(bi,1)[0]; seen[f.scene]=(seen[f.scene]||0)+1; f.rank=RANKED.length+1; RANKED.push(f);
+  }
+}
+
+function shuffle(a,seed){const r=mulberry32(seed),b=[...a];for(let i=b.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[b[i],b[j]]=[b[j],b[i]]}return b}
+const byToken=t=>FRAMES.find(f=>f.token===t);
+const $=id=>document.getElementById(id);
+const chips=obj=>Object.keys(obj).map(k=>`<span class="chip ${k}" title="${TAGS[k]}">${k}</span>`).join('');
+
+/* ===================== 3. VẼ BEV LIDAR (PRED + GT OVERLAY) ===================== */
+function drawBEV(cv,f,showPred,showGT){
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,R=70,sc=W/(2*R),r=mulberry32(f.seed);
+  const tx=x=>W/2+x*sc, ty=y=>H/2-y*sc;
+  ctx.fillStyle=(f.localHour>=19||f.localHour<=5)?'#05020d':'#0c0918'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='#2c2445'; ctx.fillStyle='#5b5378'; ctx.font='18px sans-serif'; ctx.lineWidth=1;
+  [20,40,60].forEach(d=>{ctx.beginPath();ctx.arc(W/2,H/2,d*sc,0,7);ctx.stroke();ctx.fillText(d+' m',W/2+d*sc+4,H/2-4)});
+  ctx.fillStyle='rgba(170,160,210,.30)';
+  for(let b=0;b<32;b++){const rad=3+Math.pow(b/31,1.8)*65,n=560-b*13;
+    for(let i=0;i<n;i++){const a=r()*7,rr=rad+(r()-.5)*.6;ctx.fillRect(tx(Math.cos(a)*rr),ty(Math.sin(a)*rr),1.5,1.5)}}
+  if(f.nearNoise>.10){ctx.fillStyle='rgba(96,165,250,.55)';for(let i=0;i<850;i++){const a=r()*7,rr=r()*12;ctx.fillRect(tx(Math.cos(a)*rr),ty(Math.sin(a)*rr),1.5,1.5)}}
+
+  // Điểm LiDAR của vật thể
+  f.gtObjs.forEach(o=>{
+    const[w,l]=SIZE[o.cls], c=Math.cos(o.yaw), s=Math.sin(o.yaw);
+    ctx.fillStyle=LT3D_FEW.has(o.cls)?'#f59e0b':(o.dist>40&&o.pts<=5)?'#22d3ee':'#9a91b5';
+    for(let i=0;i<Math.min(o.pts,200);i++){const lx=(r()-.5)*l,ly=(r()-.5)*w;ctx.fillRect(tx(o.x+lx*c-ly*s)-1,ty(o.y+lx*s+ly*c)-1,2.2,2.2)}
+  });
+  // Box nhãn GT (nét đứt)
+  if(showGT){
+    f.gtObjs.forEach(o=>{
+      const[w,l]=SIZE[o.cls], rare=LT3D_FEW.has(o.cls), fs=o.dist>40&&o.pts<=5;
+      const col=rare?'#f59e0b':fs?'#22d3ee':'#86efac';
+      ctx.save(); ctx.translate(tx(o.x),ty(o.y)); ctx.rotate(-o.yaw);
+      ctx.strokeStyle=col; ctx.lineWidth=(rare||fs)?2.6:1.3; ctx.setLineDash([5,4]);
+      ctx.strokeRect(-Math.max(l*sc,5)/2,-Math.max(w*sc,5)/2,Math.max(l*sc,5),Math.max(w*sc,5));
+      ctx.setLineDash([]); ctx.restore();
+    });
+  }
+  // Box dự đoán mô hình A (nét liền)
+  if(showPred){
+    f.preds.forEach(p=>{
+      const[w,l]=SIZE[p.cls]||[1.5,3];
+      const unc=p.score<=.5, fs=p.dist>40&&p.pts<=5;
+      const col=fs?'#22d3ee':unc?'#f472b6':'#a78bfa';
+      ctx.save(); ctx.translate(tx(p.x),ty(p.y)); ctx.rotate(-p.yaw);
+      ctx.strokeStyle=col; ctx.lineWidth=(unc||fs)?2.2:1.4;
+      ctx.strokeRect(-Math.max(l*sc,5)/2,-Math.max(w*sc,5)/2,Math.max(l*sc,5),Math.max(w*sc,5));
+      ctx.restore();
+    });
+  }
+  ctx.fillStyle='#8b5cf6'; ctx.fillRect(W/2-8,H/2-16,16,32);
+  ctx.fillStyle='#ece8f6'; ctx.font='19px sans-serif';
+  ctx.fillText(`LIDAR_TOP · ${f.preds.length} pred / ${f.gtObjs.length} GT · ${f.localHour}h · nhiễu ${(f.nearNoise*100).toFixed(0)}%`,14,28);
+}
+
+/* ===================== 4. TAB 1: KHÁM PHÁ ===================== */
+let selected=null;
+$('tagFilters').innerHTML=Object.entries(TAGS).map(([k,v])=>`<label class="row"><input type="checkbox" class="ft" value="${k}"><span class="chip ${k}">${k}</span>GT: ${v}</label>`).join('');
+LOCS.forEach(l=>$('fLoc').insertAdjacentHTML('beforeend',`<option>${l}</option>`));
+
+function getK(){return +$('mK').value}
+
+function renderStats(){
+  const K=getK(), topK=RANKED.slice(0,K);
+  const gtRare=FRAMES.filter(f=>f.isRareGT).length;
+  const codaAll=FRAMES.filter(f=>f.isCoda).length;
+  const hits=topK.filter(f=>f.isRareGT).length;
+  const baseHits=BASELINE.slice(0,K).filter(f=>f.isRareGT).length;
+  const codaHits=topK.filter(f=>f.isCoda).length;
+  $('topKLab').textContent=K;
+  $('stats').innerHTML=[
+    [FRAMES.length,'frame trong pool (mô phỏng)'],
+    [`${gtRare} (${(100*gtRare/FRAMES.length).toFixed(0)}%)`,'có GT hiếm (nuScenes)'],
+    [codaAll,'khớp CODA'],
+    [`${(hits/K).toFixed(2)} vs ${(baseHits/K).toFixed(2)}`,`Precision@${K} (Miner vs Base)`],
+    [`${(hits/gtRare).toFixed(2)}`,`Recall@${K} (GT)`],
+    [codaAll?`${codaHits}/${codaAll}`:'0',`CODA trong Top-${K}`]
+  ].map(([b,s])=>`<div class="stat"><b>${b}</b><span>${s}</span></div>`).join('');
+}
+
+function matchBadge(f,K){
+  const inK=f.rank<=K;
+  if(inK&&f.isRareGT) return ['hit','Trúng GT'];
+  if(inK&&!f.isRareGT) return ['fp','Báo nhầm'];
+  if(!inK&&f.isRareGT) return ['fn','Bỏ sót'];
+  return ['tn','Ngoài Top-K'];
+}
+
+function renderTable(){
+  const K=getK();
+  const tags=[...document.querySelectorAll('.ft:checked')].map(i=>i.value);
+  const loc=$('fLoc').value, m=$('fMatch').value, q=$('fQ').value.trim().toLowerCase();
+  const list=RANKED.filter(f=>{
+    if(tags.length && !tags.some(t=>f.gt[t])) return false;
+    if(loc && f.loc!==loc) return false;
+    if(q && !f.scene.includes(q) && !f.token.includes(q)) return false;
+    const [mc]=matchBadge(f,K);
+    if(m==='coda') return f.isCoda;
+    if(m && mc!==m) return false;
+    return true;
+  });
+  $('rows').innerHTML=list.map(f=>{
+    const [mc,ml]=matchBadge(f,K);
+    return `<tr data-t="${f.token}" class="${selected===f.token?'sel':''}">
+      <td>${f.rank}</td>
+      <td class="mono">${f.token.slice(0,8)}…</td>
+      <td>${f.scene}</td>
+      <td>${chips(f.gt)}${f.isCoda?'<span class="chip CODA">CODA</span>':''}${!f.isRareGT&&!f.isCoda?'<span class="muted">—</span>':''}</td>
+      <td>${chips(f.sig)||'<span class="muted">—</span>'}</td>
+      <td><b>${f.score.toFixed(2)}</b></td>
+      <td><span class="badge ${mc}">${ml}</span></td>
+    </tr>`;
+  }).join('')||'<tr><td colspan="7" class="muted">Không có frame phù hợp.</td></tr>';
+}
+
+function showDetail(t){
+  selected=t; const f=byToken(t), K=getK();
+  renderTable();
+  drawBEV($('bev'),f,$('showPred').checked,$('showGT').checked);
+  const [mc,ml]=matchBadge(f,K);
+  $('detail').innerHTML=`
+    <div class="kv">
+      <div>Sample token</div><div class="mono">${f.token}</div>
+      <div>Scene</div><div>${f.scene} · ${f.loc} · giờ ${f.localHour}h</div>
+      <div>Hạng / điểm</div><div>#${f.rank} · <b>${f.score.toFixed(3)}</b> · <span class="badge ${mc}">${ml}</span> ${f.isCoda?'<span class="chip CODA">CODA</span>':''}</div>
+    </div>
+    <div class="split2">
+      <div class="box">
+        <h4>Ground truth (chỉ để chấm)</h4>
+        ${f.isRareGT?'<ul class="ev">'+Object.entries(f.gt).map(([k,v])=>`<li><span class="chip ${k}">${k}</span>${v}</li>`).join('')+'</ul>':'<div class="muted">Không có GT hiếm.</div>'}
+        <div class="note">Mô tả: <i>${f.desc}</i></div>
+      </div>
+      <div class="box">
+        <h4>Tín hiệu Miner (không nhìn nhãn)</h4>
+        ${f.nSig?'<ul class="ev">'+Object.entries(f.sig).map(([k,v])=>`<li><span class="chip ${k}">${k}′</span>${v.ev} <span class="muted">(${v.s.toFixed(2)})</span></li>`).join('')+'</ul>':'<div class="muted">Không vượt ngưỡng tín hiệu.</div>'}
+      </div>
+    </div>`;
+}
+
+$('rows').addEventListener('click',e=>{const tr=e.target.closest('tr[data-t]');if(tr)showDetail(tr.dataset.t)});
+['fLoc','fMatch','fQ'].forEach(id=>$(id).addEventListener('input',renderTable));
+$('tagFilters').addEventListener('change',renderTable);
+['showPred','showGT'].forEach(id=>$(id).addEventListener('change',()=>{if(selected)showDetail(selected)}));
+[['w1','vw1'],['w2','vw2'],['w3','vw3'],['w4','vw4'],['wb','vwb']].forEach(([i,o])=>$(i).addEventListener('input',()=>$(o).textContent=(+$(i).value).toFixed(i==='wb'?2:1)));
+$('applyW').onclick=()=>{
+  W.R1=+$('w1').value; W.R2=+$('w2').value; W.R3=+$('w3').value; W.R4=+$('w4').value; W.beta=+$('wb').value;
+  runMiner(); renderStats(); renderTable(); if(selected)showDetail(selected); renderMetricsA();
+};
+
+/* ===================== 5. TAB 2: DUYỆT MẪU (HUMAN_AUDIT — ĐO t_review) ===================== */
+const LS='rfm-audit-v2';
+let AUD=JSON.parse(localStorage.getItem(LS)||'null'); // {queue:[],idx,res:{token:{d,sec}}}
+let tStart=0, tick=null;
+const saveAud=()=>localStorage.setItem(LS,JSON.stringify(AUD));
+
+$('buildAudit').onclick=()=>{
+  const n=+$('aN').value;
+  AUD={queue:RANKED.slice(0,n).map(f=>f.token),idx:0,res:{}};
+  saveAud(); showAudit();
+};
+
+function avgReviewSec(){
+  if(!AUD) return null;
+  const vals=Object.values(AUD.res);
+  return vals.length?vals.reduce((s,v)=>s+v.sec,0)/vals.length:null;
+}
+
+function showAudit(){
+  const has=!!AUD; $('auditEmpty').hidden=has; $('auditBox').hidden=!has; if(!has) return;
+  const t=AUD.queue[AUD.idx], f=byToken(t), r=AUD.res[t];
+  drawBEV($('abev'),f,true,true);
+  const done=Object.keys(AUD.res).length, avg=avgReviewSec();
+  $('aPos').textContent=`${AUD.idx+1} / ${AUD.queue.length}`;
+  $('aProg').style.width=(100*done/AUD.queue.length)+'%';
+  $('aInfo').innerHTML=`<div class="kv">
+    <div>Hạng Miner</div><div>#${f.rank} (điểm ${f.score.toFixed(2)})</div>
+    <div>Tín hiệu</div><div>${chips(f.sig)||'—'}</div>
+    <div>GT đối chiếu</div><div>${chips(f.gt)||'—'} ${f.isCoda?'<span class="chip CODA">CODA</span>':''}</div>
+    <div>Đã kiểm</div><div>${done} / ${AUD.queue.length}</div>
+    <div>Ghi nhận</div><div>${r?`<b>${({valid:'✓ Hợp lý',noise:'✗ Nhiễu',unsure:'? Không rõ'})[r.d]}</b> (${r.sec.toFixed(1)}s)`:'<span class="muted">chưa ghi</span>'}</div>
+  </div>`;
+  $('aSummary').textContent=avg?`Thời gian xem trung bình đã đo: ${avg.toFixed(1)} giây/frame (${done} mẫu). Vào Tab 3 bấm "Lấy từ Tab 2" để dùng vào công thức Rare/hour.`:'Chưa có mẫu nào được ghi nhận.';
+  tStart=performance.now(); clearInterval(tick);
+  tick=setInterval(()=>$('aTimer').textContent=((performance.now()-tStart)/1000).toFixed(1)+'s',100);
+}
+
+function decideAud(d){
+  if(!AUD)return;
+  const t=AUD.queue[AUD.idx];
+  AUD.res[t]={d,sec:Math.max(.5,(performance.now()-tStart)/1000)};
+  const next=AUD.queue.findIndex((q,i)=>i>AUD.idx&&!AUD.res[q]);
+  AUD.idx=next>=0?next:Math.min(AUD.idx+1,AUD.queue.length-1);
+  saveAud(); showAudit();
+}
+document.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>decideAud(b.dataset.ad));
+$('aPrev').onclick=()=>{if(AUD&&AUD.idx>0){AUD.idx--;saveAud();showAudit()}};
+$('aNext').onclick=()=>{if(AUD&&AUD.idx<AUD.queue.length-1){AUD.idx++;saveAud();showAudit()}};
+$('aReset').onclick=()=>{if(confirm('Xoá phiên đo t_review?')){AUD=null;localStorage.removeItem(LS);showAudit()}};
+document.addEventListener('keydown',e=>{
+  if(!$('tab-audit').classList.contains('on')||e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  if(e.key==='1')decideAud('valid'); if(e.key==='2')decideAud('noise'); if(e.key==='3')decideAud('unsure');
+  if(e.key==='ArrowLeft')$('aPrev').click(); if(e.key==='ArrowRight')$('aNext').click();
+});
+
+/* ===================== 6. TAB 3: CHỈ SỐ LỚP A (TỰ ĐỘNG THEO GT) ===================== */
+function evalA(list,k,gtPred){
+  const sub=list.slice(0,k);
+  const hits=sub.filter(gtPred).length;
+  const tot=FRAMES.filter(gtPred).length;
+  return {hits,p:hits/k,r:tot?hits/tot:0,tot};
+}
+
+function renderMetricsA(){
+  const K=getK(), tRev=Math.max(1,+$('tRev').value), minerH=Math.max(0,+$('mMin').value)/60;
+  const ks=[20,50,100];
+  const hb=(lab,v,col,txt)=>`<div class="hbar"><span>${lab}</span><div class="track"><i style="width:${Math.min(100,v*100)}%;background:${col}"></i></div><b>${txt}</b></div>`;
+
+  const precHtml=ks.map(k=>{
+    const b=evalA(BASELINE,k,f=>f.isRareGT), p=evalA(RANKED,k,f=>f.isRareGT);
+    return `<p style="margin:10px 0 2px" class="muted">K = ${k} (tổng GT hiếm: ${p.tot}/${FRAMES.length})</p>
+      ${hb('Baseline',b.p,'#6b6386',`${b.p.toFixed(2)} (${b.hits})`)}
+      ${hb('Miner',p.p,'var(--acc)',`${p.p.toFixed(2)} (${p.hits})`)}`;
+  }).join('');
+
+  const recHtml=ks.map(k=>{
+    const b=evalA(BASELINE,k,f=>f.isRareGT), p=evalA(RANKED,k,f=>f.isRareGT);
+    const bc=evalA(BASELINE,k,f=>f.isCoda), pc=evalA(RANKED,k,f=>f.isCoda);
+    return `<p style="margin:10px 0 2px" class="muted">K = ${k}</p>
+      ${hb('GT · Base',b.r,'#6b6386',b.r.toFixed(2))}
+      ${hb('GT · Miner',p.r,'var(--acc)',p.r.toFixed(2))}
+      ${hb('CODA · Base',bc.r,'#6b6386',`${bc.r.toFixed(2)} (${bc.hits}/${bc.tot})`)}
+      ${hb('CODA · Miner',pc.r,'var(--CODA)',`${pc.r.toFixed(2)} (${pc.hits}/${pc.tot})`)}`;
+  }).join('');
+
+  const bK=evalA(BASELINE,K,f=>f.isRareGT), pK=evalA(RANKED,K,f=>f.isRareGT);
+  const bH=K*tRev/3600, pH=minerH + K*tRev/3600;
+  const bRph=bH?bK.hits/bH:0, pRph=pH?pK.hits/pH:0, mx=Math.max(bRph,pRph,1);
+  const lift=bRph?(pRph/bRph).toFixed(2)+'×':'—';
+
+  const tagRows=Object.keys(TAGS).map(tag=>{
+    const b=evalA(BASELINE,K,f=>!!f.gt[tag]), p=evalA(RANKED,K,f=>!!f.gt[tag]);
+    return `<tr><td><span class="chip ${tag}">${tag}</span>${TAGS[tag]}</td><td>${p.tot}</td><td>${b.hits} (${b.r.toFixed(2)})</td><td><b>${p.hits} (${p.r.toFixed(2)})</b></td></tr>`;
+  }).join('');
+
+  $('metricsBox').innerHTML=`
+    <div class="card"><h3>Precision@K (theo GT nuScenes)</h3>${precHtml}<div class="note">Trúng = frame trong Top-K có ít nhất 1 tag GT (R1–R4).</div></div>
+    <div class="card"><h3>Recall@K (nuScenes GT & đối chiếu CODA)</h3>${recHtml}<div class="note">CODA là nguồn ngoài độc lập, dùng đo độ bao phủ corner case.</div></div>
+    <div class="card"><h3>Ca hiếm tìm được / giờ (tại K = ${K})</h3>
+      ${hb('Baseline',bRph/mx,'#6b6386',bRph.toFixed(0))}
+      ${hb('Miner',pRph/mx,'var(--acc)',pRph.toFixed(0))}
+      <p class="big" style="margin:12px 0 0">${lift}</p><p class="muted" style="margin:0">năng suất Miner so với chọn ngẫu nhiên</p>
+      <div class="kv">
+        <div>Baseline</div><div>${bK.hits} ca đúng / ${(bH*60).toFixed(1)} phút duyệt</div>
+        <div>Miner</div><div>${pK.hits} ca đúng / ${(minerH*60).toFixed(1)}p chạy + ${(bH*60).toFixed(1)}p duyệt</div>
+      </div>
+      <div class="note">Rare/hour = n_hits / (giờ chạy miner + K × t_review / 3600).</div>
+    </div>
+    <div class="card"><h3>Độ bao phủ từng loại GT trong Top-${K}</h3>
+      <table><thead><tr><th>Loại GT</th><th>Tổng GT</th><th>Baseline (Recall)</th><th>Miner (Recall)</th></tr></thead><tbody>${tagRows}</tbody></table>
+      <div class="note">So sánh số ca hiếm mỗi loại tìm được trong cùng ngân sách K = ${K} frame.</div>
+    </div>`;
+}
+
+$('mK').onchange=()=>{renderStats();renderTable();if(selected)showDetail(selected);renderMetricsA()};
+$('tRev').oninput=renderMetricsA;
+$('mMin').oninput=renderMetricsA;
+$('useMeasured').onclick=()=>{const a=avgReviewSec();if(!a){alert('Chưa có mẫu đo trong Tab 2.');return}$('tRev').value=a.toFixed(1);renderMetricsA()};
+$('exportCsv').onclick=()=>{
+  const rows=[['rank','sample_token','scene','rarity_score','miner_signals','gt_tags','is_rare_gt','is_coda','in_baseline_50']];
+  const base50=new Set(BASELINE.slice(0,50).map(f=>f.token));
+  RANKED.forEach(f=>rows.push([f.rank,f.token,f.scene,f.score.toFixed(3),Object.keys(f.sig).join('|'),Object.keys(f.gt).join('|'),f.isRareGT,f.isCoda,base50.has(f.token)]));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));a.download='layerA_mining_vs_gt.csv';a.click();
+};
+
+/* ===================== 7. TAB 4: THỰC NGHIỆM LỚP B ===================== */
+const MOCK_B=[
+  {br:'A · Base',n:'4.000 ngẫu nhiên',mAP:'24.2 ± 0.4',NDS:'34.8 ± 0.5',rare:'12.1 ± 0.6',far:'8.4 ± 0.5',rn:'17.9 ± 0.7',v:[24.2,12.1,8.4,17.9]},
+  {br:'A+ · Base mở rộng',n:'6.000 ngẫu nhiên (baseline)',mAP:'27.6 ± 0.5',NDS:'37.9 ± 0.4',rare:'15.4 ± 0.6',far:'10.2 ± 0.4',rn:'20.6 ± 0.6',v:[27.6,15.4,10.2,20.6]},
+  {br:'B · Ca hiếm (theo nhãn)',n:'4.000 + Top-2.000 nhãn',mAP:'29.4 ± 0.4',NDS:'39.5 ± 0.4',rare:'19.8 ± 0.5',far:'13.6 ± 0.5',rn:'24.8 ± 0.6',v:[29.4,19.8,13.6,24.8]},
+  {br:'C · Ca hiếm (không nhãn)',n:'4.000 + Top-2.000 miner',mAP:'28.9 ± 0.5',NDS:'39.1 ± 0.5',rare:'18.5 ± 0.6',far:'12.9 ± 0.5',rn:'23.7 ± 0.7',v:[28.9,18.5,12.9,23.7]}
+];
+const EMPTY_B=[
+  {br:'A · Base',n:'4.000 ngẫu nhiên',mAP:'[ … ]',NDS:'[ … ]',rare:'[ … ]',far:'[ … ]',rn:'[ … ]'},
+  {br:'A+ · Base mở rộng',n:'6.000 ngẫu nhiên (baseline công bằng)',mAP:'[ … ]',NDS:'[ … ]',rare:'[ … ]',far:'[ … ]',rn:'[ … ]'},
+  {br:'B · Ca hiếm (theo nhãn)',n:'4.000 + Top-2.000 miner theo nhãn',mAP:'[ … ]',NDS:'[ … ]',rare:'[ … ]',far:'[ … ]',rn:'[ … ]'},
+  {br:'C · Ca hiếm (không nhãn)',n:'4.000 + Top-2.000 miner không nhìn nhãn',mAP:'[ … ]',NDS:'[ … ]',rare:'[ … ]',far:'[ … ]',rn:'[ … ]'}
+];
+
+function renderExpB(){
+  const mock=$('mockExp').checked;
+  const rows=mock?MOCK_B:EMPTY_B;
+  $('expBanner').innerHTML=mock
+    ?'<div class="warn"><b>SỐ MINH HOẠ GIAO DIỆN — KHÔNG PHẢI KẾT QUẢ THẬT.</b> Các con số dưới đây chỉ để xem trước bố cục báo cáo; tắt hộp chọn bên trên để quay về khung trống chờ Colab.</div>'
+    :'<div class="card muted" style="margin-bottom:14px">Chưa nạp file <code>eval_summary.json</code> từ Google Colab. Các ô đang để trống <code>[ … ]</code> theo đúng nguyên tắc không điền số giả.</div>';
+
+  const tbl=`<div class="card"><h3>Bảng so sánh các nhánh (val chính thức nuScenes · trung bình ± độ lệch chuẩn qua 3 seed)</h3>
+    <div style="overflow:auto"><table><thead><tr><th>Nhánh</th><th>Dữ liệu huấn luyện</th><th>mAP</th><th>NDS</th><th>AP lớp ít (5 lớp)</th><th>AP &gt; 40 m</th><th>mAP mưa / đêm</th></tr></thead>
+    <tbody>${rows.map(r=>`<tr><td><b>${r.br}</b></td><td class="muted">${r.n}</td><td>${r.mAP}</td><td>${r.NDS}</td><td>${r.rare}</td><td>${r.far}</td><td>${r.rn}</td></tr>`).join('')}</tbody></table></div>
+    <div class="note">So sánh chính: <b>B vs A+</b> (lợi ích tuyển chọn có nhãn) và <b>C vs A+</b> (lợi ích khai thác không cần nhãn), kiểm tra Δ &gt; độ lệch chuẩn giữa 3 seed.</div></div>`;
+
+  let charts='';
+  if(mock){
+    const slices=[['mAP tổng thể',0,35],['AP lớp ít (construction_veh, bike, moto, trailer, bus)',1,25],['AP khoảng cách > 40 m',2,18],['mAP cảnh mưa / đêm',3,30]];
+    const cols=['#6b6386','#9a91b5','#22d3ee','#8b5cf6'];
+    charts='<div class="grid2" style="margin-top:14px">'+slices.map(([title,idx,maxV])=>`
+      <div class="card"><h3>${title} (số minh hoạ)</h3>
+      ${MOCK_B.map((r,i)=>`<div class="hbar"><span>${r.br.split(' ')[0]}</span><div class="track"><i style="width:${100*r.v[idx]/maxV}%;background:${cols[i]}"></i></div><b>${r.v[idx].toFixed(1)}</b></div>`).join('')}
+      </div>`).join('')+'</div>';
+  }else{
+    charts=`<div class="grid2" style="margin-top:14px">
+      <div class="card"><h3>Điều kiện kiểm soát công bằng</h3><ul class="ev">
+        <li>Nhánh A+, B, C có <b>cùng đúng 6.000 frame</b> train (N₀ = 4.000 chung + M = 2.000 khác nguồn).</li>
+        <li>Chia tập theo <b>scene</b> (không rò frame liền kề giữa n0, calib, pool, val).</li>
+        <li>Cùng kiến trúc PointPillars, 1 sweep, cùng epoch, learning rate và augmentation.</li>
+        <li>Mỗi nhánh chạy <b>3 seed</b> độc lập, lưu checkpoint lên Google Drive mỗi epoch.</li>
+      </ul></div>
+      <div class="card"><h3>Tiêu chí kết luận</h3><ul class="ev">
+        <li>Tính <code>Δ = mean(B hoặc C) − mean(A+)</code> trên từng lát cắt (tổng, lớp ít, &gt; 40 m, mưa/đêm).</li>
+        <li>Chỉ kết luận <b>có cải thiện</b> khi <code>Δ &gt; std</code> giữa các seed.</li>
+        <li>Kiểm tra xem việc ưu tiên ca hiếm có làm giảm AP của lớp phổ biến (car, pedestrian) hay không.</li>
+      </ul></div></div>`;
+  }
+  $('expContent').innerHTML=tbl+charts;
+}
+$('mockExp').onchange=renderExpB;
+
+/* ===================== 8. KHỞI ĐỘNG ===================== */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='audit')showAudit();
+  if(b.dataset.tab==='metricsA')renderMetricsA();
+  if(b.dataset.tab==='expB')renderExpB();
+});
+
+buildGT();
+BASELINE=shuffle(FRAMES,99);
+runMiner();
+if(AUD&&!AUD.queue.every(byToken))AUD=null;
+renderStats();
+renderTable();
+showDetail(RANKED[0].token);
+renderMetricsA();
+renderExpB();
+</script>
+</body>
+</html>

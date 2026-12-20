@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RareFrame Miner — Khai thác frame hiếm trong dữ liệu LiDAR (N3-07C)</title>
+<style>
+:root{--bg:#0f0b1a;--panel:#171226;--panel2:#1f1833;--line:#2c2445;--text:#ece8f6;--muted:#9a91b5;--acc:#8b5cf6;--acc2:#22d3ee;
+--R1:#f59e0b;--R2:#22d3ee;--R3:#f472b6;--R4:#60a5fa;--ok:#22c55e}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;font-family:"Segoe UI",system-ui,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+a{color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:10;background:#0f0b1acc;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
+nav .logo{font-weight:700;text-decoration:none}
+nav .links{display:flex;gap:18px;margin-left:auto;font-size:14px}
+nav .links a{text-decoration:none;color:var(--muted)}nav .links a:hover{color:var(--text)}
+.btn{display:inline-block;padding:11px 20px;border-radius:10px;text-decoration:none;font-weight:600;border:1px solid var(--line);background:var(--panel2)}
+.btn.pri{background:var(--acc);border-color:var(--acc)}
+.btn:hover{filter:brightness(1.15)}
+section{padding:80px 0;border-bottom:1px solid var(--line)}
+.eyebrow{color:var(--acc);font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:clamp(32px,4.8vw,52px);line-height:1.12;margin:12px 0 18px}
+h2{font-size:clamp(25px,3.2vw,34px);margin:8px 0 14px;line-height:1.2}
+h3{margin:6px 0 8px;font-size:18px}
+p.lead{font-size:17px;color:var(--muted);max-width:640px}
+.hero{display:grid;grid-template-columns:1.12fr .88fr;gap:44px;align-items:center;padding:68px 0 80px}
+@media (max-width:900px){.hero{grid-template-columns:1fr}nav .links{display:none}}
+.hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:26px}
+.meta{display:flex;gap:18px;flex-wrap:wrap;margin-top:26px;font-size:13px;color:var(--muted)}
+.meta b{color:var(--text)}
+.hero canvas{width:100%;aspect-ratio:1;border-radius:20px;border:1px solid var(--line);background:#0c0918}
+.grid{display:grid;gap:18px}.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media (max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;color:#0f0b1a}
+.pill{display:inline-block;font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+.num{font-size:36px;font-weight:800;line-height:1.1}
+.steps{counter-reset:s}.step{position:relative;padding-left:56px}
+.step:before{counter-increment:s;content:counter(s);position:absolute;left:22px;top:22px;width:24px;height:24px;border-radius:50%;background:var(--acc);display:grid;place-items:center;font-weight:700;font-size:13px}
+.formula{font-family:Consolas,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px;overflow:auto}
+.compare{width:100%;border-collapse:collapse;font-size:14.5px}
+.compare th,.compare td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:left}
+.compare th{color:var(--muted);font-weight:600}
+.up{color:var(--ok);font-weight:700}
+.note{font-size:12.5px;color:var(--muted);margin-top:10px}
+.stack{display:flex;flex-wrap:wrap;gap:10px}.stack span{border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:99px;font-size:14px}
+.cta{text-align:center}
+.sub{font-size:13px;color:var(--text);margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.sub b{color:var(--acc2)}
+footer{padding:32px 0;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a href="#" class="logo">◆ RareFrame Miner</a>
+  <div class="links">
+    <a href="#van-de">Vấn đề</a>
+    <a href="#ca-hiem">Ca hiếm & GT</a>
+    <a href="#cach-hoat-dong">Cách hoạt động</a>
+    <a href="#ket-qua">Đánh giá 2 lớp</a>
+    <a href="#ke-hoach">Kế hoạch</a>
+  </div>
+  <a href="demo.html" class="btn pri">Mở web demo</a>
+</div></nav>
+
+<!-- 1. HERO -->
+<header class="wrap hero">
+  <div>
+    <div class="eyebrow">N3-07C · Dự án cá nhân · Google Colab</div>
+    <h1>Tìm đúng frame LiDAR hiếm mà không nhìn nhãn — rồi kiểm chứng bằng mô hình 3D.</h1>
+    <p class="lead">RareFrame Miner xếp hạng frame có lớp hiếm, vật thể xa ít điểm, cảnh đông hoặc mưa/đêm từ point cloud và dự đoán mô hình base. Kết quả được chấm độc lập bằng ground truth (nuScenes, LT3D, CODA) và đo tác động thực tế qua thực nghiệm huấn luyện.</p>
+    <div class="hero-cta">
+      <a href="demo.html" class="btn pri">Dùng thử web demo →</a>
+      <a href="#ket-qua" class="btn">Xem thiết kế đánh giá</a>
+    </div>
+    <div class="meta">
+      <span>Dữ liệu: <b>nuScenes + CODA</b></span>
+      <span>Lớp A: <b>Precision@K · Recall@K · ca hiếm/giờ</b></span>
+      <span>Lớp B: <b>ΔmAP · ΔNDS (3 seed)</b></span>
+    </div>
+  </div>
+  <canvas id="heroCv" width="700" height="700" aria-label="Minh hoạ point cloud LiDAR nhìn từ trên xuống"></canvas>
+</header>
+
+<!-- 2. VẤN ĐỀ -->
+<section id="van-de"><div class="wrap">
+  <div class="eyebrow">Vấn đề</div>
+  <h2>Ba câu hỏi cần giải quyết triệt để</h2>
+  <div class="grid g3" style="margin-top:26px">
+    <div class="card">
+      <div class="num">Long-tail</div>
+      <h3>Ca hiếm nằm rải rác trong ~40k frame</h3>
+      <p>Mô hình 3D hay sai ở lớp ít gặp, vật thể xa ít điểm, cảnh đông và mưa/đêm — nhưng chọn ngẫu nhiên mất rất nhiều công duyệt.</p>
+    </div>
+    <div class="card">
+      <div class="num">Tránh vòng lặp</div>
+      <h3>Không tự đặt luật trên nhãn rồi tự chấm</h3>
+      <p>Miner chính hoạt động <b>không nhìn nhãn</b> (chỉ đọc point cloud, dự đoán mô hình base, giờ/địa điểm). Nhãn nuScenes và CODA chỉ giữ riêng để chấm điểm.</p>
+    </div>
+    <div class="card">
+      <div class="num">Có ích thật?</div>
+      <h3>Chọn ca hiếm có làm mô hình tốt hơn?</h3>
+      <p>So sánh huấn luyện cùng số lượng frame train (N₀ + M): thêm frame ngẫu nhiên vs thêm frame từ miner, đo trên tập val qua 3 seed.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- 3. BỐN LOẠI CA HIẾM & GROUND TRUTH -->
+<section id="ca-hiem"><div class="wrap">
+  <div class="eyebrow">Phạm vi & Ground truth</div>
+  <h2>Bốn loại ca hiếm: tách biệt tín hiệu khai thác và ground truth</h2>
+  <div class="grid g4" style="margin-top:26px">
+    <div class="card">
+      <span class="tag" style="background:var(--R1)">R1</span>
+      <h3>Lớp hiếm</h3>
+      <p><b>GT:</b> Nhóm Few theo bài báo LT3D (CoRL 2022) hoặc lớp chiếm &lt; 1% nhãn nuScenes.</p>
+      <div class="sub"><b>Miner:</b> dự đoán lớp ít, box độ tin cậy thấp (0.2–0.5), cụm điểm chưa khớp box.</div>
+    </div>
+    <div class="card">
+      <span class="tag" style="background:var(--R2)">R2</span>
+      <h3>Xa, ít điểm</h3>
+      <p><b>GT:</b> Box nhãn cách xe &gt; 40 m và có ≤ 5 điểm LiDAR.</p>
+      <div class="sub"><b>Miner:</b> box dự đoán &gt; 40 m có ≤ 5 điểm point cloud bên trong.</div>
+    </div>
+    <div class="card">
+      <span class="tag" style="background:var(--R3)">R3</span>
+      <h3>Cảnh đông</h3>
+      <p><b>GT:</b> Số box nhãn trong frame ≥ phân vị 95 toàn tập.</p>
+      <div class="sub"><b>Miner:</b> số box dự đoán (score &gt; 0.3) theo phân vị toàn tập.</div>
+    </div>
+    <div class="card">
+      <span class="tag" style="background:var(--R4)">R4</span>
+      <h3>Mưa / đêm</h3>
+      <p><b>GT:</b> <code>scene.description</code> chứa từ khoá "rain" hoặc "night".</p>
+      <div class="sub"><b>Miner:</b> tỉ lệ nhiễu điểm gần xe ≤ 3 m (mưa) và giờ địa phương 19h–6h (đêm).</div>
+    </div>
+  </div>
+
+  <div class="grid g3" style="margin-top:20px">
+    <div class="card">
+      <span class="pill">Nguồn GT chính</span>
+      <h3>nuScenes 3D Annotations</h3>
+      <p>Nhãn 3D và mô tả cảnh do con người gán chuẩn hoá — dùng để chấm R1–R4 ở Lớp A và huấn luyện/đánh giá ở Lớp B.</p>
+    </div>
+    <div class="card">
+      <span class="pill">Định nghĩa lớp hiếm</span>
+      <h3>LT3D (CoRL 2022)</h3>
+      <p>Phân nhóm 18 lớp nuScenes thành Many / Medium / Few, thay cho việc tự chọn danh sách lớp hiếm theo cảm tính.</p>
+    </div>
+    <div class="card">
+      <span class="pill">Đối chiếu ngoài</span>
+      <h3>CODA (ECCV 2022)</h3>
+      <p>134 cảnh corner case trích từ nuScenes do nhóm độc lập chọn tay — dùng đo bổ trợ Recall@K cho vật thể bất thường.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- 4. CÁCH HOẠT ĐỘNG -->
+<section id="cach-hoat-dong"><div class="wrap">
+  <div class="eyebrow">Cách hoạt động</div>
+  <h2>Sáu bước từ dữ liệu gốc đến kết luận thực nghiệm</h2>
+  <div class="grid g3 steps" style="margin-top:26px">
+    <div class="card step"><h3>Nạp LiDAR & sinh GT</h3><p>Giải nén chọn lọc <code>samples/LIDAR_TOP</code> trên Colab; chia role theo scene (n0, calib, pool, val); sinh bảng <code>GT_TAG</code> và ghép CODA.</p></div>
+    <div class="card step"><h3>Huấn luyện mô hình base A</h3><p>Train PointPillars (1 sweep) trên N₀ = 4.000 frame ngẫu nhiên, sau đó chạy suy luận trên phần train còn lại.</p></div>
+    <div class="card step"><h3>Trích tín hiệu không nhìn nhãn</h3><p>Tính đặc trưng từ dự đoán của A, mật độ nhiễu gần xe và giờ địa phương — tuyệt đối không đọc nhãn hay mô tả scene.</p></div>
+    <div class="card step"><h3>Chấm điểm & xếp hạng</h3><p>Hiệu chỉnh trọng số trên tập <code>calib</code>, khoá lại rồi xếp hạng Top-K trên <code>pool</code> (có phạt trùng scene để đa dạng).</p></div>
+    <div class="card step"><h3>Đánh giá Lớp A (khai thác)</h3><p>So Top-K miner với K frame ngẫu nhiên trên GT nuScenes và CODA → Precision@K, Recall@K, ca hiếm/giờ.</p></div>
+    <div class="card step"><h3>Thực nghiệm Lớp B (huấn luyện)</h3><p>Train các nhánh A+, B, C với cùng N₀ + M = 6.000 frame, 3 seed mỗi nhánh → so mAP/NDS/AP trên val chính thức.</p></div>
+  </div>
+  <div class="formula" style="margin-top:20px">score(f) = Σ wᵢ · sᵢ(f) + β · max(0, số_loại_vượt_ngưỡng(f) − 1)   ·   phạt trùng scene: × 0.85^(số frame cùng scene đã chọn)<br>
+  <span style="color:var(--muted)">Mặc định: w = (R1 1.0 · R2 0.8 · R3 0.6 · R4 0.7), β = 0.3 — hiệu chỉnh trên tập calib, đo cố định trên pool.</span></div>
+</div></section>
+
+<!-- 5. ĐÁNH GIÁ HAI LỚP -->
+<section id="ket-qua"><div class="wrap">
+  <div class="eyebrow">Kết quả (Baseline → Pilot)</div>
+  <h2>Hai lớp đánh giá độc lập</h2>
+
+  <div class="card" style="margin-top:22px;padding:12px 22px">
+    <h3>Lớp A — Tìm có đúng và nhanh hơn không? (trên tập pool, so với GT)</h3>
+    <table class="compare">
+      <thead><tr><th>Chỉ số</th><th>Baseline (ngẫu nhiên)</th><th>Pilot (Miner không nhìn nhãn)</th><th>Mục tiêu</th></tr></thead>
+      <tbody>
+        <tr><td>Precision@50 / @100 / @500 (GT nuScenes)</td><td>[ … ]</td><td>[ … ]</td><td class="up">≥ 0.60 tại K=100</td></tr>
+        <tr><td>Recall@100 / @500 (GT nuScenes)</td><td>[ … ]</td><td>[ … ]</td><td>&gt; baseline</td></tr>
+        <tr><td>Recall@100 / @500 (đối chiếu CODA)</td><td>[ … ]</td><td>[ … ]</td><td>&gt; baseline</td></tr>
+        <tr><td>Số ca hiếm tìm được / giờ</td><td>[ … ]</td><td>[ … ]</td><td class="up">≥ 3× baseline</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card" style="margin-top:18px;padding:12px 22px">
+    <h3>Lớp B — Thêm ca hiếm có giúp mô hình tốt hơn không? (val chính thức, 3 seed)</h3>
+    <table class="compare">
+      <thead><tr><th>Nhánh</th><th>Tập train (cùng kích thước)</th><th>mAP</th><th>NDS</th><th>AP lớp ít</th><th>AP &gt; 40 m</th><th>mAP mưa/đêm</th></tr></thead>
+      <tbody>
+        <tr><td><b>A · Base</b></td><td>N₀ = 4.000 ngẫu nhiên</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td></tr>
+        <tr><td><b>A+ · Base mở rộng</b></td><td>4.000 + 2.000 ngẫu nhiên (baseline công bằng)</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td></tr>
+        <tr><td><b>B · Ca hiếm (theo nhãn)</b></td><td>4.000 + Top-2.000 miner theo nhãn</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td></tr>
+        <tr><td><b>C · Ca hiếm (không nhãn)</b></td><td>4.000 + Top-2.000 miner không nhìn nhãn</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td><td>[ … ]</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Ô [ … ] sẽ được điền số đo thật (trung bình ± độ lệch chuẩn qua 3 seed) sau khi chạy trên Google Colab. Chỉ kết luận "có ích" khi Δ lớn hơn độ lệch chuẩn.</p>
+</div></section>
+
+<!-- 6. WEB DEMO -->
+<section><div class="wrap grid g2" style="align-items:center">
+  <div>
+    <div class="eyebrow">Web demo</div>
+    <h2>Bốn màn hình cho đủ hai lớp đánh giá</h2>
+    <p class="lead" style="font-size:15.5px">
+      <b>1. Khám phá:</b> đối chiếu song song Ground truth và điểm Miner không nhìn nhãn, xem BEV box dự đoán chồng lên box nhãn.<br>
+      <b>2. Duyệt mẫu:</b> đo thời gian xem trung bình (<code>t_review</code>) cho công thức ca hiếm/giờ và kiểm tra lỗi trực quan.<br>
+      <b>3. Chỉ số · Lớp A:</b> Precision@K, Recall@K (nuScenes + CODA) và ca hiếm/giờ tự động tính theo GT.<br>
+      <b>4. Thực nghiệm · Lớp B:</b> bảng và biểu đồ so sánh các nhánh A, A+, B, C qua 3 seed.
+    </p>
+    <a href="demo.html" class="btn pri" style="margin-top:10px">Mở web demo →</a>
+  </div>
+  <div class="card"><div class="formula">Precision@K = hits_GT_in_TopK / K<br>Recall@K    = hits_GT_in_TopK / total_GT_in_pool<br>Rare/hour   = hits / (miner_h + K · t_review / 3600)<br><br>ΔmAP = mAP(nhánh B hoặc C) − mAP(nhánh A+)</div></div>
+</div></section>
+
+<!-- 7. KẾ HOẠCH & HẠ TẦNG -->
+<section id="ke-hoach"><div class="wrap">
+  <div class="eyebrow">Hạ tầng & lộ trình (dự án cá nhân)</div>
+  <h2>Thiết kế để chạy trọn vẹn trên Google Colab + Drive</h2>
+  <div class="stack" style="margin-top:16px">
+    <span>Google Colab GPU</span><span>Google Drive (~30 GB LiDAR keyframe)</span><span>nuScenes v1.0-trainval</span>
+    <span>CODA</span><span>OpenPCDet / mmdetection3d</span><span>PointPillars (1 sweep)</span><span>Checkpoint mỗi epoch</span><span>Parquet</span>
+  </div>
+  <div class="grid g3" style="margin-top:22px">
+    <div class="card"><h3>G0–G1 · Dữ liệu & GT</h3><p>Cài framework 3D trên Colab, tải chọn lọc <code>LIDAR_TOP</code>, EDA, sinh <code>GT_TAG</code> và ghép CODA.</p></div>
+    <div class="card"><h3>G2–G3 · Mô hình A & Lớp A</h3><p>Train base A (3 seed), trích tín hiệu không nhìn nhãn, đo Precision@K, Recall@K, Rare/hour.</p></div>
+    <div class="card"><h3>G4–G5 · Lớp B & Bàn giao</h3><p>Train A+, B, C (9 lần), phân tích chênh lệch qua 3 seed, nối dữ liệu thật vào web demo và báo cáo.</p></div>
+  </div>
+  <p class="note">Tuân thủ giấy phép phi thương mại của nuScenes và CODA; không phát tán lại dữ liệu gốc.</p>
+</div></section>
+
+<!-- 8. CTA -->
+<section class="cta"><div class="wrap">
+  <h2>Xem thử giao diện khai thác và đánh giá hai lớp</h2>
+  <p class="lead" style="margin:0 auto 24px">Web demo chạy trực tiếp trên trình duyệt với dữ liệu mô phỏng giống nuScenes, sẵn sàng nạp kết quả thật từ Colab.</p>
+  <a href="demo.html" class="btn pri">Mở web demo →</a>
+</div></section>
+
+<footer><div class="wrap">N3-07C · Khai thác frame hiếm trong dữ liệu LiDAR · Dự án cá nhân · Thiết kế v2 (Ground truth + Thực nghiệm huấn luyện) · 2026</div></footer>
+
+<script>
+// Minh hoạ point cloud BEV cho hero: box nhãn GT (nét đứt) vs dự đoán mô hình A (nét liền)
+(function(){
+  const cv=document.getElementById('heroCv'),ctx=cv.getContext('2d'),W=cv.width,R=60,sc=W/(2*R);
+  let a=11;const r=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const tx=x=>W/2+x*sc,ty=y=>W/2-y*sc;
+  ctx.strokeStyle='#2c2445';[15,30,45].forEach(d=>{ctx.beginPath();ctx.arc(W/2,W/2,d*sc,0,7);ctx.stroke()});
+  for(let b=0;b<32;b++){const rad=3+Math.pow(b/31,1.8)*56;ctx.fillStyle=`hsla(${260-b*3},70%,75%,${.5-b*.01})`;
+    for(let i=0;i<520-b*10;i++){const t=r()*7,q=rad+(r()-.5)*.5;ctx.fillRect(tx(Math.cos(t)*q),ty(Math.sin(t)*q),1.6,1.6)}}
+  const box=(x,y,w,l,yaw,col,n,ring,dashed)=>{ctx.fillStyle=col;const c=Math.cos(yaw),s=Math.sin(yaw);
+    for(let i=0;i<n;i++){const lx=(r()-.5)*l,ly=(r()-.5)*w;ctx.fillRect(tx(x+lx*c-ly*s)-1,ty(y+lx*s+ly*c)-1,2.4,2.4)}
+    ctx.save();ctx.translate(tx(x),ty(y));ctx.rotate(-yaw);ctx.strokeStyle=col;ctx.lineWidth=ring?2.5:1.3;
+    if(dashed)ctx.setLineDash([4,3]);ctx.strokeRect(-l*sc/2,-w*sc/2,l*sc,w*sc);ctx.setLineDash([]);ctx.restore();
+    if(ring){ctx.setLineDash([5,4]);ctx.beginPath();ctx.strokeStyle=col;ctx.arc(tx(x),ty(y),Math.max(l,w)*sc+14,0,7);ctx.stroke();ctx.setLineDash([])}};
+  for(let i=0;i<16;i++){const d=6+r()*30,t=r()*7;box(Math.cos(t)*d,Math.sin(t)*d,1.9,4.5,r()*3,'#8b84a8',40,false,false)}
+  box(12,-9,.5,1,0.4,'#f59e0b',30,true,true);      // GT animal (mô hình base bỏ sót/không chắc)
+  box(-47,20,1.9,4.6,1.2,'#22d3ee',4,true,false);  // Pred xa, 4 điểm
+  box(38,36,.7,.7,0,'#22d3ee',3,true,false);
+  ctx.fillStyle='#8b5cf6';ctx.fillRect(W/2-7,W/2-14,14,28);
+  ctx.font='600 15px Segoe UI';ctx.fillStyle='#f59e0b';ctx.fillText('R1′ · cụm điểm lạ (GT: animal)',tx(12)+24,ty(-9)+5);
+  ctx.fillStyle='#22d3ee';ctx.fillText('R2′ · pred 4 pts @ 51 m',tx(-47)-70,ty(20)-28);
+  ctx.fillStyle='#9a91b5';ctx.font='14px Segoe UI';ctx.fillText('Nét liền: dự đoán mô hình A · Nét đứt: box nhãn GT',18,W-18);
+})();
+</script>
+</body>
+</html>
