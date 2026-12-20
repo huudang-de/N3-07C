@@ -57,15 +57,16 @@ def test_mini_scale_splits_non_empty():
 
 
 def test_gt_rules_and_no_val_leakage():
-    # 20 train frames + 1 val frame with extreme object count (1000) to verify val doesn't shift P95
+    # 20 train frames + 1 val frame with extreme object count (200) to verify val doesn't shift P95
     frame_rows = []
     split_rows = []
-    desc_map = {"sc_tr": "Wait at intersection, Rain", "sc_va": "Night scene"}
+    desc_map = {"sc_tr": "Wait for train, Rainy road", "sc_tr_dry": "Wait for train crossing", "sc_va": "Night scene"}
     for i in range(20):
+        sc = "sc_tr_dry" if i == 0 else "sc_tr"
         frame_rows.append(
             {
                 "sample_token": f"f_{i}",
-                "scene_token": "sc_tr",
+                "scene_token": sc,
                 "scene_name": "scene-0001",
                 "location": "boston-seaport",
                 "timestamp": 1532402927000000 + i * 500000,
@@ -75,7 +76,7 @@ def test_gt_rules_and_no_val_leakage():
             }
         )
         split_rows.append(
-            {"sample_token": f"f_{i}", "scene_token": "sc_tr", "scene_name": "scene-0001", "official_split": "train", "role": "pool"}
+            {"sample_token": f"f_{i}", "scene_token": sc, "scene_name": "scene-0001", "official_split": "train", "role": "pool"}
         )
     frame_rows.append(
         {
@@ -102,28 +103,35 @@ def test_gt_rules_and_no_val_leakage():
 
     objs = []
     aid = 0
-    # f_0..f_18 have 2 cars each; f_19 has 20 cars (crowded >= P95), 1 animal (R1), 1 far sparse car (R2)
+    # f_0..f_18 have 2 cars + 1 occluded 0-pt far car (must NOT trigger R2!)
     for i in range(19):
+        sc = "sc_tr_dry" if i == 0 else "sc_tr"
         for _ in range(2):
-            objs.append({"ann_token": f"a{aid}", "sample_token": f"f_{i}", "scene_token": "sc_tr", "category_name": "vehicle.car", "distance_m": 15.0, "num_lidar_pts": 50, "visibility_level": "v80-100"})
+            objs.append({"ann_token": f"a{aid}", "sample_token": f"f_{i}", "scene_token": sc, "category_name": "vehicle.car", "distance_m": 15.0, "num_lidar_pts": 50, "visibility_level": "v80-100"})
             aid += 1
+        objs.append({"ann_token": f"a{aid}", "sample_token": f"f_{i}", "scene_token": sc, "category_name": "vehicle.car", "distance_m": 50.0, "num_lidar_pts": 0, "visibility_level": "v0-40"})
+        aid += 1
+    # f_19 has 20 cars (crowded >= P95), 1 animal (R1), 3 visible far sparse cars (R2 >= P95)
     for _ in range(20):
         objs.append({"ann_token": f"a{aid}", "sample_token": "f_19", "scene_token": "sc_tr", "category_name": "vehicle.car", "distance_m": 15.0, "num_lidar_pts": 50, "visibility_level": "v80-100"})
         aid += 1
     objs.append({"ann_token": f"a{aid}", "sample_token": "f_19", "scene_token": "sc_tr", "category_name": "animal", "distance_m": 12.0, "num_lidar_pts": 20, "visibility_level": "v80-100"})
     aid += 1
-    objs.append({"ann_token": f"a{aid}", "sample_token": "f_19", "scene_token": "sc_tr", "category_name": "vehicle.car", "distance_m": 45.0, "num_lidar_pts": 3, "visibility_level": "v0-40"})
-    aid += 1
+    for _ in range(3):
+        objs.append({"ann_token": f"a{aid}", "sample_token": "f_19", "scene_token": "sc_tr", "category_name": "vehicle.car", "distance_m": 45.0, "num_lidar_pts": 3, "visibility_level": "v0-40"})
+        aid += 1
     # Val frame has 200 cars — must NOT inflate train P95!
     for _ in range(200):
         objs.append({"ann_token": f"a{aid}", "sample_token": "f_val", "scene_token": "sc_va", "category_name": "vehicle.car", "distance_m": 10.0, "num_lidar_pts": 40, "visibility_level": "v80-100"})
         aid += 1
 
     gt_cfg = {
-        "r1_freq_threshold": 0.01,
+        "r1_freq_threshold": 0.0025,
         "r1_lt3d_few_classes": ["animal"],
         "r2_min_distance_m": 40.0,
+        "r2_min_lidar_pts": 1,
         "r2_max_lidar_pts": 5,
+        "r2_frame_count_percentile": 95,
         "r3_object_count_percentile": 95,
         "r4_keywords": ["rain", "night"],
     }
@@ -131,6 +139,9 @@ def test_gt_rules_and_no_val_leakage():
 
     f19_tags = set(gt_tag.loc[gt_tag["sample_token"] == "f_19", "tag_code"])
     assert f19_tags == {"R1_RARE_CLASS", "R2_FAR_SPARSE", "R3_CROWDED", "R4_WEATHER_NIGHT"}, f"Got {f19_tags}"
+    f0_tags = set(gt_tag.loc[gt_tag["sample_token"] == "f_0", "tag_code"])
+    assert "R4_WEATHER_NIGHT" not in f0_tags, "'train' must NOT false-match 'rain'!"
+    assert "R2_FAR_SPARSE" not in f0_tags, "0-pt occluded box must NOT trigger R2!"
     assert summary["p95_crowd_threshold_train"] < 25.0, "Val frame leaked into train P95!"
     assert "R4_WEATHER_NIGHT" in set(gt_tag.loc[gt_tag["sample_token"] == "f_val", "tag_code"])
 

@@ -26,21 +26,24 @@ split:
   calib_scene_ratio: 0.10 # Tỉ lệ scene train tách riêng để chỉnh trọng số miner
 
 ground_truth:
-  # Nhóm Few theo LT3D (Peri et al., CoRL 2022) + lớp < 1% annotation
-  r1_freq_threshold: 0.01
+  # Đã hiệu chỉnh sau EDA G1 trên v1.0-trainval (34.149 keyframe):
+  # - R1: hạ từ 1% -> 0.25% và bỏ pushable_pullable (2.18%), construction_worker (0.82%)
+  # - R2: yêu cầu 1 <= pts <= 5 (bỏ box 0 điểm bị che khuất) và số box xa-ít-điểm/frame >= P95 (tập train)
+  # - R4: khớp nguyên từ (\brain\w*\b, \bnight\w*\b) để không bắt nhầm "train"/"drain"
+  r1_freq_threshold: 0.0025
   r1_lt3d_few_classes:
     - animal
     - human.pedestrian.stroller
     - human.pedestrian.wheelchair
-    - human.pedestrian.construction_worker
     - human.pedestrian.personal_mobility
     - human.pedestrian.police_officer
     - vehicle.emergency.ambulance
     - vehicle.emergency.police
     - movable_object.debris
-    - movable_object.pushable_pullable
   r2_min_distance_m: 40.0
+  r2_min_lidar_pts: 1
   r2_max_lidar_pts: 5
+  r2_frame_count_percentile: 95
   r3_object_count_percentile: 95
   r4_keywords:
     - rain

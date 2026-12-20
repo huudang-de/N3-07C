@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -104,11 +105,14 @@ def build_gt_tables(
     Thresholds (R1 class frequencies, R3 P95) are fit strictly on official train frames.
     """
     lt3d_few = set(gt_cfg.get("r1_lt3d_few_classes", []))
-    r1_thr = float(gt_cfg.get("r1_freq_threshold", 0.01))
+    r1_thr = float(gt_cfg.get("r1_freq_threshold", 0.0025))
     r2_dist = float(gt_cfg.get("r2_min_distance_m", 40.0))
-    r2_pts = int(gt_cfg.get("r2_max_lidar_pts", 5))
+    r2_min_pts = int(gt_cfg.get("r2_min_lidar_pts", 1))
+    r2_max_pts = int(gt_cfg.get("r2_max_lidar_pts", 5))
+    r2_pct = float(gt_cfg.get("r2_frame_count_percentile", 95))
     r3_pct = float(gt_cfg.get("r3_object_count_percentile", 95))
     r4_kw = [str(k).lower() for k in gt_cfg.get("r4_keywords", ["rain", "night"])]
+    r4_patterns = [(kw, re.compile(rf"\b{re.escape(kw)}\w*\b")) for kw in r4_kw]
 
     train_tokens = set(split_assign.loc[split_assign["official_split"] == "train", "sample_token"])
 
@@ -141,12 +145,16 @@ def build_gt_tables(
     object_gt = raw_objects.copy()
     if len(object_gt) > 0:
         object_gt["is_rare_class"] = object_gt["category_name"].isin(rare_cats)
-        object_gt["is_far_sparse"] = (object_gt["distance_m"] > r2_dist) & (object_gt["num_lidar_pts"] <= r2_pts)
+        object_gt["is_far_sparse"] = (
+            (object_gt["distance_m"] > r2_dist)
+            & (object_gt["num_lidar_pts"] >= r2_min_pts)
+            & (object_gt["num_lidar_pts"] <= r2_max_pts)
+        )
     else:
         object_gt["is_rare_class"] = pd.Series(dtype=bool)
         object_gt["is_far_sparse"] = pd.Series(dtype=bool)
 
-    # 3) Per-frame aggregates for R1, R2, R3, R4
+    # 3) Per-frame aggregates for R1, R2, R3, R4 (thresholds fit strictly on train)
     obj_counts = object_gt.groupby("sample_token").size().to_dict() if len(object_gt) else {}
     train_counts = np.array([obj_counts.get(t, 0) for t in train_tokens], dtype=np.float64)
     p95_crowd = float(np.percentile(train_counts, r3_pct)) if len(train_counts) else 0.0
@@ -155,7 +163,10 @@ def build_gt_tables(
     fs_counts = (
         object_gt[object_gt["is_far_sparse"]].groupby("sample_token").size().to_dict() if len(object_gt) else {}
     )
-    max_fs = max(1, max(fs_counts.values())) if fs_counts else 1
+    train_fs_counts = np.array([fs_counts.get(t, 0) for t in train_tokens], dtype=np.float64)
+    p95_fs = float(np.percentile(train_fs_counts, r2_pct)) if len(train_fs_counts) else 1.0
+    p95_fs_thr = max(1.0, p95_fs)
+    sorted_train_fs = np.sort(train_fs_counts) if len(train_fs_counts) else np.array([0.0])
 
     rare_grouped = (
         object_gt[object_gt["is_rare_class"]].groupby("sample_token")["category_name"].apply(list).to_dict()
@@ -178,15 +189,16 @@ def build_gt_tables(
             ev = ", ".join(f"{k} x{v}" for k, v in sorted(cnt_map.items()))
             tag_rows.append({"sample_token": tok, "tag_code": "R1_RARE_CLASS", "strength": float(strength), "evidence": ev})
 
-        # R2: Far & sparse
+        # R2: Far & sparse (visible in LiDAR: r2_min_pts <= pts <= r2_max_pts, count >= P95 on train)
         n_fs = int(fs_counts.get(tok, 0))
-        if n_fs > 0:
+        if n_fs >= p95_fs_thr:
+            pct_fs = float(np.searchsorted(sorted_train_fs, n_fs, side="right") / max(1, len(sorted_train_fs)))
             tag_rows.append(
                 {
                     "sample_token": tok,
                     "tag_code": "R2_FAR_SPARSE",
-                    "strength": float(min(1.0, n_fs / max_fs)),
-                    "evidence": f"{n_fs} obj >{r2_dist:.0f}m <= {r2_pts}pts",
+                    "strength": min(1.0, max(0.5, pct_fs)),
+                    "evidence": f"{n_fs} obj >{r2_dist:.0f}m ({r2_min_pts}-{r2_max_pts}pts, >= P{int(r2_pct)}={p95_fs_thr:.1f})",
                 }
             )
 
@@ -203,9 +215,9 @@ def build_gt_tables(
                 }
             )
 
-        # R4: Rain / night from scene.description
+        # R4: Rain / night from scene.description (word-boundary regex to avoid matching 'train'/'drain')
         desc = (scene_desc_map.get(sc_tok) or "").lower()
-        hits = [kw for kw in r4_kw if kw in desc]
+        hits = [kw for kw, pat in r4_patterns if pat.search(desc)]
         if hits:
             strength = 1.0 if len(hits) >= 2 else 0.7
             tag_rows.append(
@@ -237,6 +249,7 @@ def build_gt_tables(
         "n_rare_gt_total": int(len(rare_tokens)),
         "rare_gt_ratio_total": round(len(rare_tokens) / max(1, len(frame_meta)), 4),
         "p95_crowd_threshold_train": round(p95_crowd, 2),
+        "p95_far_sparse_threshold_train": round(p95_fs_thr, 2),
         "n_rare_classes": int(len(rare_cats)),
         "rare_classes": sorted(rare_cats),
         "tag_counts": {k: int(v) for k, v in tag_counts.items()},

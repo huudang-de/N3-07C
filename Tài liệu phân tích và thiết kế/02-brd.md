@@ -115,10 +115,18 @@ Rare/hour   = (số frame hiếm đúng trong Top-K) / (giờ chạy miner + gi�
 |---|---|
 | BR-01 | Đơn vị phân tích là keyframe (sample) có nhãn |
 | BR-02 | Một frame có thể có nhiều tag; frame "hiếm" khi có ≥ 1 tag GT |
-| BR-03 | Ngưỡng GT mặc định: R1 = nhóm Few của LT3D (hoặc lớp < 1% nhãn); R2 > 40 m và ≤ 5 điểm; R3 ≥ P95; R4 từ khoá {rain, night} |
+| BR-03 | Ngưỡng GT sau hiệu chỉnh EDA G1: R1 = lớp `< 0.25%` nhãn + nhóm đuôi LT3D (bỏ `pushable_pullable`, `construction_worker`); R2 = vật thể `> 40 m` có `1 ≤ num_lidar_pts ≤ 5` và số vật thể như vậy trong frame `≥ P95` (tập train); R3 `≥ P95`; R4 khớp nguyên từ (`\brain\w*\b`, `\bnight\w*\b`) |
 | BR-04 | Miner không nhìn nhãn không được đọc `sample_annotation`, `instance`, `scene.description` |
 | BR-05 | Các nhánh thực nghiệm phải cùng số frame train |
 | BR-06 | Chỉ kết luận "có ích" khi chênh lệch > độ lệch chuẩn giữa các seed |
+
+**Nhật ký hiệu chỉnh ngưỡng từ EDA G1 (`v1.0-trainval`, 34.149 keyframe, 134/134 CODA khớp):**
+| Loại | Trước hiệu chỉnh (ngưỡng nháp) | Vấn đề phát hiện trên dữ liệu thật | Hướng sửa đã áp dụng |
+|---|---|---|---|
+| R1 | `18.263` frame (`53.48%`) | `pushable_pullable` (2.18%), `bicycle` (0.97%), `construction_worker` (0.82%) quá phổ biến | Hạ ngưỡng từ `1% → 0.25%`, chỉ giữ nhóm đuôi hiếm thật (`ambulance`, `wheelchair`, `animal`, `stroller`, `debris`…) |
+| R2 | `32.418` frame (`94.93%`) | Gần như mọi frame đều có ≥ 1 box `> 40 m` với `0–5` điểm (gồm box 0 điểm bị che khuất hoàn toàn) → baseline ngẫu nhiên đạt Precision ≈ 0.95 | Bỏ box `0` điểm (`1 ≤ pts ≤ 5`) và yêu cầu số vật thể xa ít điểm/frame `≥ P95` trên tập train |
+| R3 | `1.669` frame (`4.89%`) | Đúng chuẩn P95 | Giữ nguyên |
+| R4 | `10.015` frame (`29.33%`) | Khớp chuỗi con `kw in desc` có nguy cơ bắt nhầm `"rain"` trong `"train"`/`"drain"` | Đổi sang regex nguyên từ `\brain\w*\b`, `\bnight\w*\b` |
 
 ### 9. Luồng nghiệp vụ chính
 ```mermaid
