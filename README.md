@@ -37,7 +37,10 @@ N3-07C/
 
 ## Xem web demo
 
-Mở trực tiếp [web/index.html](web/index.html) hoặc [web/demo.html](web/demo.html) bằng trình duyệt (không cần cài đặt).
+- Landing page: https://huudang-de.github.io/N3-07C/web/index.html
+- Web demo: https://huudang-de.github.io/N3-07C/web/demo.html
+
+Hoặc mở trực tiếp [web/index.html](web/index.html) / [web/demo.html](web/demo.html) bằng trình duyệt (không cần cài đặt).
 
 > **Lưu ý:** Dữ liệu trong web demo hiện là dữ liệu mô phỏng để trình bày luồng hoạt động; phần kết quả huấn luyện (Lớp B) để trống `[ … ]` chờ số đo thật từ Google Colab.
 
