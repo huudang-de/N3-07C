@@ -74,8 +74,8 @@ evaluation_layer_a:
   default_review_seconds: 25.0  # Cập nhật bằng kết quả đo thật từ HUMAN_AUDIT
 
 training_layer_b:
-  framework: OpenPCDet          # Phương án dự phòng: mmdetection3d
-  architecture: PointPillars
+  framework: PyTorch-Native     # Pure PyTorch PointPillars + CenterHead (không cần spconv/OpenPCDet)
+  architecture: PointPillarsCenterNet
   max_sweeps: 1                 # Chỉ dùng 1 sweep (keyframe) để phù hợp Colab + Drive
   epochs: 20                    # Chốt lại sau khi đo thời gian 1 epoch ở G0
   batch_size: 4

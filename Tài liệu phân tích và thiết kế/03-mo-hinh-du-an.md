@@ -98,8 +98,8 @@ flowchart LR
 ```
 | Thiết lập | Giá trị gợi ý |
 |---|---|
-| Mô hình | PointPillars (nhẹ, phù hợp Colab); CenterPoint nếu đủ tài nguyên |
-| Framework | OpenPCDet hoặc mmdetection3d (chọn cái cài được trên Colab) |
+| Mô hình | PointPillars + CenterHead (`PointPillarsCenterNet`) — nhẹ, phù hợp Colab GPU T4 |
+| Framework | Pure PyTorch (`src/training/pointpillars.py`) + đánh giá bằng `nuscenes-devkit` chính thức *(đổi từ OpenPCDet sau kiểm tra G0 do Colab chạy Python 3.13 + CUDA 13.0 không tương thích `spconv`)* |
 | Đầu vào | 1 sweep LiDAR (chỉ keyframe) để tiết kiệm dung lượng |
 | N₀ / M | 4.000 / 2.000 frame |
 | Epoch | 20 (chốt sau khi đo thời gian 1 epoch) |

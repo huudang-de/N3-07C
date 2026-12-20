@@ -15,9 +15,9 @@
 ## G0. Chuẩn bị môi trường (Colab + Drive)
 - [x] Đăng ký tài khoản nuScenes & chuẩn bị thư mục Google Drive (`13uBwW4o_WVdtQYneYCu6ubAEuJlin5Iv`)
 - [x] Tạo `src/config.yaml` (ngưỡng R1–R4, trọng số `w`, `β`, `Δt = 3 s`, `N0 = 4000`, `M = 2000`, 3 seed)
-- [x] Tạo Notebook G0 (`src/training/G0_colab_setup.ipynb`): mount Drive, cài `nuscenes-devkit`, `spconv`, `OpenPCDet`, smoke test `v1.0-mini`
-- [ ] Chạy Notebook G0 trên Colab GPU: kiểm tra `OpenPCDet` cài ổn định (hoặc ghi log để chuyển `mmdetection3d`)
-- [ ] Tải `v1.0-mini` lên Drive và chạy thử train **1 epoch PointPillars (1 sweep)** + lưu/load lại checkpoint từ Drive
+- [x] Tạo Notebook G0 (`src/training/G0_colab_setup.ipynb`): mount Drive, cài `nuscenes-devkit` (`--no-deps`), chạy Pure-PyTorch `PointPillarsCenterNet` (thay OpenPCDet do Colab chạy Python 3.13 + CUDA 13.0)
+- [x] Tải `v1.0-mini` lên Drive (`10 scenes | 404 keyframes | 404 LIDAR_TOP | 392.5 MB`)
+- [ ] Chạy Notebook G0 trên Colab GPU: train thử **1 epoch PointPillars (1 sweep)** + lưu/load lại checkpoint từ Drive
 - **Gate G0:** Train và resume thành công 1 epoch trên `v1.0-mini`, đo được thời gian trung bình/epoch.
 
 ---
