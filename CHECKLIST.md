@@ -17,8 +17,8 @@
 - [x] Tạo `src/config.yaml` (ngưỡng R1–R4, trọng số `w`, `β`, `Δt = 3 s`, `N0 = 4000`, `M = 2000`, 3 seed)
 - [x] Tạo Notebook G0 (`src/training/G0_colab_setup.ipynb`): mount Drive, cài `nuscenes-devkit` (`--no-deps`), chạy Pure-PyTorch `PointPillarsCenterNet` (thay OpenPCDet do Colab chạy Python 3.13 + CUDA 13.0)
 - [x] Tải `v1.0-mini` lên Drive (`10 scenes | 404 keyframes | 404 LIDAR_TOP | 392.5 MB`)
-- [ ] Chạy Notebook G0 trên Colab GPU: train thử **1 epoch PointPillars (1 sweep)** + lưu/load lại checkpoint từ Drive
-- **Gate G0:** Train và resume thành công 1 epoch trên `v1.0-mini`, đo được thời gian trung bình/epoch.
+- [x] Chạy Notebook G0 trên Colab GPU: train thử **1 epoch PointPillars (1 sweep)** + lưu/load lại checkpoint từ Drive (`Epoch 1: loss 4.40, 41.8s` → `Resume Epoch 2: loss 3.30, 29.1s`)
+- **Gate G0 (ĐẠT):** Train + resume + decode (`score ≥ 0.10`) chạy mượt trên Colab T4 (~4.8 phút/epoch cho `N0 = 4.000` frame).
 
 ---
 

@@ -142,9 +142,10 @@ def train_model(
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=10.0)
+            prev_scale = scaler.get_scale()
             scaler.step(optimizer)
             scaler.update()
-            if scheduler.last_epoch + 1 < scheduler.total_steps:
+            if scaler.get_scale() >= prev_scale and scheduler.last_epoch + 1 < scheduler.total_steps:
                 scheduler.step()
 
             sum_loss += stats["loss"]
