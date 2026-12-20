@@ -55,18 +55,13 @@
 ---
 
 ## G4. Thực nghiệm huấn luyện — Lớp B
-- [ ] Tạo 3 tập `TRAIN_SUBSET` có **cùng đúng 6.000 frame** (`N0 = 4.000` + `M = 2.000` từ `pool`):
-  - [ ] **A+:** `4.000 + 2.000` ngẫu nhiên (baseline công bằng)
-  - [ ] **B:** `4.000 + Top-2.000` miner theo nhãn
-  - [ ] **C:** `4.000 + Top-2.000` miner không nhìn nhãn
-- [ ] Chạy test xác nhận 3 nhánh bằng đúng số frame và không chứa scene của `val`
-- [ ] Train nhánh **A+** (3 seed, cùng cấu hình/augmentation) → đánh giá trên `val`
-- [ ] Train nhánh **B** (3 seed) → đánh giá trên `val`
-- [ ] Train nhánh **C** (3 seed) → đánh giá trên `val`
-- [ ] *(Tuỳ chọn)* Chạy thêm biến thể trộn (vd `1.000 ca hiếm + 1.000 ngẫu nhiên`) nếu chọn 100% ca hiếm làm giảm AP lớp phổ biến (`car`, `pedestrian`)
-- [ ] *(Tuỳ chọn)* Train nhánh **D** (toàn bộ `train`) làm mức trần tham chiếu
-- [ ] Tổng hợp `EVAL_RESULT` (trung bình ± độ lệch chuẩn qua 3 seed) theo các lát cắt: tổng (`mAP`, `NDS`), 5 lớp ít, khoảng cách `> 40 m`, mưa/đêm
-- [ ] Phân tích **4 nguồn lỗi** (GT, cảm biến, ngưỡng/NMS, mô hình) và kiểm tra điều kiện kết luận `Δ > std`
+- [x] Viết bộ đánh giá Lớp B (`src/eval/eval_layer_b.py`): chấm chính thức `DetectionEval` (`mAP`/`NDS`/10 lớp/5 lớp ít), AP theo lát cắt (`dist_0_20`, `dist_20_40`, `dist_40_plus`, `rain`, `night`, `crowded`), tổng hợp 3 seed & kiểm định BR-06 (`Δ > std`)
+- [x] Viết unit test Lớp B (`tests/test_eval_layer_b.py`, đã pass cục bộ)
+- [x] Tạo Notebook G4 (`src/training/G4_layerB_experiments.ipynb`): tự động kiểm tra công bằng (cùng kích thước, 0 rò `val`), auto-skip nhánh xong / auto-resume checkpoint, xuất `eval_summary.json`
+- [ ] Chạy thử trọn vòng Notebook G4 trên `v1.0-mini`
+- [ ] Chạy thực nghiệm chính thức trên `v1.0-trainval` (3 seed mỗi nhánh `A`, `A+`, `B`, `C` — cùng `6.008` frame cho `A+`, `B`, `C`)
+- [ ] *(Tuỳ chọn)* Chạy thêm biến thể trộn (`1.000 ca hiếm + 1.000 ngẫu nhiên`) nếu chọn 100% ca hiếm làm giảm AP lớp phổ biến (`car`, `pedestrian`)
+- [ ] Phân tích **4 nguồn lỗi** (GT, cảm biến, ngưỡng/NMS, mô hình) và chốt kết luận theo BR-06 (`Δ > std`)
 - **Gate G4:** Có đủ bảng kết quả 3 seed cho A, A+, B, C và kết luận rõ ràng (kể cả khi Δ không vượt std).
 
 ---
