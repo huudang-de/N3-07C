@@ -100,15 +100,15 @@ class PillarEncoder(nn.Module):
             feat_chunks.append(p_feat)
             flat_idx_chunks.append(b * (H * W) + cell_id)
 
-        canvas = torch.zeros((B * H * W, C), device=device, dtype=dtype)
         if not feat_chunks:
-            return canvas.view(B, H, W, C).permute(0, 3, 1, 2).contiguous()
+            return torch.zeros((B, C, H, W), device=device, dtype=dtype)
 
         all_feats = torch.cat(feat_chunks, dim=0)
         all_idx = torch.cat(flat_idx_chunks, dim=0)
         encoded = self.mlp(all_feats)
 
-        # Max-pool points into pillars on the BEV grid
+        # Allocate canvas with encoded.dtype so CUDA AMP (float16/bfloat16) matches src
+        canvas = torch.zeros((B * H * W, C), device=device, dtype=encoded.dtype)
         idx_exp = all_idx.unsqueeze(1).expand(-1, C)
         canvas.scatter_reduce_(0, idx_exp, encoded, reduce="amax", include_self=False)
         return canvas.view(B, H, W, C).permute(0, 3, 1, 2).contiguous()
