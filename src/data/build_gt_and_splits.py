@@ -246,23 +246,41 @@ def build_gt_tables(
 
 
 def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataFrame:
-    """Match CODA COCO-style JSON annotations (nuScenes subset) to sample_token via CAM_FRONT basename."""
+    """Match CODA Base annotations (nuscenes_sample_tokens.json and/or corner_case.json) to sample_token."""
     cols = ["coda_image_id", "sample_token", "n_corner_objects", "corner_categories"]
     if not coda_dir.exists():
         return pd.DataFrame(columns=cols)
 
-    # Index CAM_FRONT file basenames -> sample_token
+    valid_tokens = set(frame_meta["sample_token"].tolist())
     cam_index: Dict[str, str] = {}
     for row in frame_meta.itertuples(index=False):
         if row.cam_front_path:
             cam_index[Path(row.cam_front_path).name] = row.sample_token
 
     matched_rows: List[Dict[str, Any]] = []
-    for jf in sorted(coda_dir.glob("*.json")):
+    for jf in sorted(coda_dir.rglob("*.json")):
         try:
             data = json.loads(jf.read_text(encoding="utf-8"))
         except Exception:
             continue
+
+        # Format 1: nuscenes_sample_tokens.json (list of tokens or dict containing tokens)
+        if "token" in jf.name.lower():
+            items = data.items() if isinstance(data, dict) else enumerate(data if isinstance(data, list) else [])
+            for k, v in items:
+                tok = v if isinstance(v, str) else (v.get("sample_token") if isinstance(v, dict) else None)
+                if tok in valid_tokens:
+                    matched_rows.append(
+                        {
+                            "coda_image_id": f"{jf.stem}:{k}",
+                            "sample_token": tok,
+                            "n_corner_objects": 1,
+                            "corner_categories": "coda_corner_case",
+                        }
+                    )
+            continue
+
+        # Format 2: COCO-style corner_case.json
         if not isinstance(data, dict) or "images" not in data:
             continue
         cat_map = {c["id"]: c.get("name", str(c["id"])) for c in data.get("categories", [])}
@@ -272,7 +290,7 @@ def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataF
 
         for im in data.get("images", []):
             fname = Path(str(im.get("file_name", ""))).name
-            tok = cam_index.get(fname)
+            tok = im.get("sample_token") if im.get("sample_token") in valid_tokens else cam_index.get(fname)
             if tok is not None:
                 cats = anns_by_img.get(im["id"], [])
                 matched_rows.append(
@@ -283,7 +301,12 @@ def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataF
                         "corner_categories": "|".join(sorted(set(cats))),
                     }
                 )
-    return pd.DataFrame(matched_rows, columns=cols).drop_duplicates(subset=["sample_token"])
+    if not matched_rows:
+        return pd.DataFrame(columns=cols)
+    # Prefer richer COCO rows over generic token-only rows when both exist
+    df = pd.DataFrame(matched_rows, columns=cols)
+    df = df.sort_values("n_corner_objects", ascending=False).drop_duplicates(subset=["sample_token"]).reset_index(drop=True)
+    return df
 
 
 def extract_from_nuscenes(nusc, version: str) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, str], pd.DataFrame]:
