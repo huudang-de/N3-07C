@@ -26,10 +26,11 @@
 - [x] Viết script tải từng blob `v1.0-trainval` (`src/data/G0_download_data.ipynb`, chỉ rút `samples/LIDAR_TOP` + metadata)
 - [x] Viết pipeline G1 (`src/data/build_gt_and_splits.py` + `src/data/G1_build_gt_and_splits.ipynb`): `FRAME_META`, `SPLIT_ASSIGN` theo `scene`, `OBJECT_GT`, `CLASS_STAT`, `GT_TAG` R1–R4, `CODA_MATCH`
 - [x] Viết test trong `tests/test_splits_and_gt.py` kiểm tra **0 trùng `scene`**, tái lập theo seed, chống vòng lặp và chống rò `val` (đã pass cục bộ)
-- [ ] Chạy Notebook G1 trên `v1.0-mini` để kiểm tra trọn vòng
-- [ ] Tải xong `v1.0-trainval` (metadata + 10 LiDAR blobs) & chú thích CODA lên Drive
-- [ ] Chạy Notebook G1 trên `v1.0-trainval`, rà soát EDA và chốt ngưỡng R1–R4
-- **Gate G1:** 100% keyframe có `GT_TAG`, test chống rò dữ liệu pass, thống kê R1–R4 hợp lý.
+- [x] Chạy Notebook G1 trên `v1.0-mini` để kiểm tra trọn vòng
+- [x] Tải `v1.0-trainval_meta.tgz` & chú thích CODA (`corner_case.json`, `nuscenes_indices.json`) lên Drive
+- [x] Chạy Notebook G1 trên `v1.0-trainval` (34.149 frame, 0 trùng scene, 134/134 CODA khớp), hiệu chỉnh & chốt ngưỡng R1 (`18.32%`), R2 (`6.11%`), R3 (`4.89%`), R4 (`29.33%`)
+- [ ] Tải xong 10 phần LiDAR blobs (`samples/LIDAR_TOP` của `v1.0-trainval`) lên Drive để chạy G2–G4
+- **Gate G1 (ĐẠT phần GT/Splits/EDA; chờ 10 LiDAR blobs cho G2):** 100% keyframe có `GT_TAG`, test chống rò dữ liệu pass, thống kê R1–R4 đã hiệu chỉnh.
 
 ---
 

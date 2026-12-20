@@ -121,12 +121,12 @@ Rare/hour   = (số frame hiếm đúng trong Top-K) / (giờ chạy miner + gi�
 | BR-06 | Chỉ kết luận "có ích" khi chênh lệch > độ lệch chuẩn giữa các seed |
 
 **Nhật ký hiệu chỉnh ngưỡng từ EDA G1 (`v1.0-trainval`, 34.149 keyframe, 134/134 CODA khớp):**
-| Loại | Trước hiệu chỉnh (ngưỡng nháp) | Vấn đề phát hiện trên dữ liệu thật | Hướng sửa đã áp dụng |
+| Loại | Trước hiệu chỉnh | Sau hiệu chỉnh | Vấn đề phát hiện trên dữ liệu thật & hướng sửa |
 |---|---|---|---|
-| R1 | `18.263` frame (`53.48%`) | `pushable_pullable` (2.18%), `bicycle` (0.97%), `construction_worker` (0.82%) quá phổ biến | Hạ ngưỡng từ `1% → 0.25%`, chỉ giữ nhóm đuôi hiếm thật (`ambulance`, `wheelchair`, `animal`, `stroller`, `debris`…) |
-| R2 | `32.418` frame (`94.93%`) | Gần như mọi frame đều có ≥ 1 box `> 40 m` với `0–5` điểm (gồm box 0 điểm bị che khuất hoàn toàn) → baseline ngẫu nhiên đạt Precision ≈ 0.95 | Bỏ box `0` điểm (`1 ≤ pts ≤ 5`) và yêu cầu số vật thể xa ít điểm/frame `≥ P95` trên tập train |
-| R3 | `1.669` frame (`4.89%`) | Đúng chuẩn P95 | Giữ nguyên |
-| R4 | `10.015` frame (`29.33%`) | Khớp chuỗi con `kw in desc` có nguy cơ bắt nhầm `"rain"` trong `"train"`/`"drain"` | Đổi sang regex nguyên từ `\brain\w*\b`, `\bnight\w*\b` |
+| R1 | `18.263` (`53.48%`) | **`6.255` (`18.32%`)** | `pushable_pullable` (2.18%), `bicycle` (0.97%), `construction_worker` (0.82%) quá dày → hạ ngưỡng `1% → 0.25%`, giữ 10 lớp đuôi hiếm thật (`debris`, `child`, `bus.bendy`, `stroller`, `animal`, `police_officer`, `police`, `wheelchair`, `personal_mobility`, `ambulance`) |
+| R2 | `32.418` (`94.93%`) | **`2.087` (`6.11%`)** | Gồm `142.654` box `0` điểm bị che khuất (`313.600 → 170.946` box `1–5` điểm) và hầu như frame nào cũng có ≥ 1 box xa → bỏ box `0` điểm và áp ngưỡng `≥ P95` số box xa-ít-điểm/frame trên tập train |
+| R3 | `1.669` (`4.89%`) | **`1.669` (`4.89%`)** | Đúng chuẩn P95, giữ nguyên |
+| R4 | `10.015` (`29.33%`) | **`10.015` (`29.33%`)** | Đổi sang regex nguyên từ `\brain\w*\b`, `\bnight\w*\b` — xác nhận không có lỗi bắt nhầm `"train"`/`"drain"`, tỉ lệ thật ~29.3% |
 
 ### 9. Luồng nghiệp vụ chính
 ```mermaid
