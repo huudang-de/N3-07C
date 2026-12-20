@@ -1,0 +1,448 @@
+"""G1 Pipeline: Build FRAME_META, scene-level SPLIT_ASSIGN, OBJECT_GT, CLASS_STAT, GT_TAG, CODA_MATCH.
+
+Strict anti-circularity boundary (BR-04):
+- FRAME_META contains ONLY sensor/time/location metadata (never annotations or scene.description).
+- CLASS_STAT and R3 P95 threshold are computed strictly on official train scenes (no val leakage).
+- SPLIT_ASSIGN partitions scenes so all keyframes of a scene share one role (n0 / calib / pool / val).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+import pandas as pd
+import yaml
+
+
+def compute_local_hour(timestamp_us: int, location: str) -> int:
+    """Convert nuScenes microsecond UTC timestamp to local hour [0..23] using city location."""
+    ts_sec = float(timestamp_us) / 1e6
+    dt_utc = datetime.fromtimestamp(ts_sec, tz=timezone.utc)
+    loc_low = (location or "").lower()
+    try:
+        from zoneinfo import ZoneInfo
+
+        if "singapore" in loc_low:
+            return dt_utc.astimezone(ZoneInfo("Asia/Singapore")).hour
+        if "boston" in loc_low:
+            return dt_utc.astimezone(ZoneInfo("America/New_York")).hour
+    except Exception:
+        pass
+    # Safe fixed-offset fallback (nuScenes captures were in summer/autumn: Boston EDT=-4, SG=+8)
+    offset_h = 8 if "singapore" in loc_low else (-4 if "boston" in loc_low else 0)
+    return (dt_utc + timedelta(hours=offset_h)).hour
+
+
+def assign_scene_splits(
+    scene_df: pd.DataFrame,
+    seed: int = 42,
+    n0_target_frames: int = 4000,
+    calib_scene_ratio: float = 0.10,
+) -> pd.DataFrame:
+    """Assign every scene in scene_df to role in {'val', 'n0', 'calib', 'pool'} with zero overlap.
+
+    Expects columns: ['scene_token', 'scene_name', 'official_split', 'nbr_samples'].
+    """
+    out = scene_df.copy()
+    out["role"] = "val"
+
+    train_mask = out["official_split"] == "train"
+    train_indices = out.index[train_mask].to_numpy()
+    if len(train_indices) == 0:
+        return out
+
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(train_indices)
+
+    total_train_frames = int(out.loc[perm, "nbr_samples"].sum())
+    n_train_scenes = len(perm)
+
+    # Graceful scaling when running on v1.0-mini (< n0_target_frames)
+    if total_train_frames <= n0_target_frames and n_train_scenes >= 3:
+        eff_n0_target = max(1, int(round(total_train_frames * 0.50)))
+    else:
+        eff_n0_target = n0_target_frames
+
+    n_calib_scenes = max(1, int(round(calib_scene_ratio * n_train_scenes))) if n_train_scenes >= 3 else 0
+
+    n0_idx: List[int] = []
+    acc_frames = 0
+    cursor = 0
+    while cursor < n_train_scenes and acc_frames < eff_n0_target:
+        # Leave at least (n_calib_scenes + 1) scenes for calib and pool when possible
+        if n_train_scenes - cursor <= n_calib_scenes + 1 and len(n0_idx) > 0:
+            break
+        idx = int(perm[cursor])
+        n0_idx.append(idx)
+        acc_frames += int(out.at[idx, "nbr_samples"])
+        cursor += 1
+
+    calib_end = min(n_train_scenes - (1 if n_train_scenes - cursor > n_calib_scenes else 0), cursor + n_calib_scenes)
+    calib_idx = [int(i) for i in perm[cursor:calib_end]]
+    pool_idx = [int(i) for i in perm[calib_end:]]
+
+    out.loc[n0_idx, "role"] = "n0"
+    out.loc[calib_idx, "role"] = "calib"
+    out.loc[pool_idx, "role"] = "pool"
+    return out
+
+
+def build_gt_tables(
+    frame_meta: pd.DataFrame,
+    split_assign: pd.DataFrame,
+    scene_desc_map: Dict[str, str],
+    raw_objects: pd.DataFrame,
+    gt_cfg: Dict[str, Any],
+) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
+    """Compute CLASS_STAT, OBJECT_GT, GT_TAG and summary statistics.
+
+    Thresholds (R1 class frequencies, R3 P95) are fit strictly on official train frames.
+    """
+    lt3d_few = set(gt_cfg.get("r1_lt3d_few_classes", []))
+    r1_thr = float(gt_cfg.get("r1_freq_threshold", 0.01))
+    r2_dist = float(gt_cfg.get("r2_min_distance_m", 40.0))
+    r2_pts = int(gt_cfg.get("r2_max_lidar_pts", 5))
+    r3_pct = float(gt_cfg.get("r3_object_count_percentile", 95))
+    r4_kw = [str(k).lower() for k in gt_cfg.get("r4_keywords", ["rain", "night"])]
+
+    train_tokens = set(split_assign.loc[split_assign["official_split"] == "train", "sample_token"])
+
+    # 1) CLASS_STAT computed strictly on train annotations
+    train_objs = raw_objects[raw_objects["sample_token"].isin(train_tokens)]
+    total_train_anns = max(1, len(train_objs))
+    all_cats = sorted(set(raw_objects["category_name"].unique()) | lt3d_few)
+    counts = train_objs["category_name"].value_counts().to_dict()
+
+    stat_rows = []
+    for cat in all_cats:
+        n_ann = int(counts.get(cat, 0))
+        freq = n_ann / total_train_anns
+        in_few = cat in lt3d_few
+        is_rare = in_few or (n_ann > 0 and freq < r1_thr)
+        stat_rows.append(
+            {
+                "category_name": cat,
+                "n_annotations": n_ann,
+                "freq_ratio": freq,
+                "is_lt3d_few": in_few,
+                "is_rare": is_rare,
+            }
+        )
+    class_stat = pd.DataFrame(stat_rows).sort_values("n_annotations", ascending=False).reset_index(drop=True)
+    rare_cats = set(class_stat.loc[class_stat["is_rare"], "category_name"])
+    freq_map = dict(zip(class_stat["category_name"], class_stat["freq_ratio"]))
+
+    # 2) OBJECT_GT
+    object_gt = raw_objects.copy()
+    if len(object_gt) > 0:
+        object_gt["is_rare_class"] = object_gt["category_name"].isin(rare_cats)
+        object_gt["is_far_sparse"] = (object_gt["distance_m"] > r2_dist) & (object_gt["num_lidar_pts"] <= r2_pts)
+    else:
+        object_gt["is_rare_class"] = pd.Series(dtype=bool)
+        object_gt["is_far_sparse"] = pd.Series(dtype=bool)
+
+    # 3) Per-frame aggregates for R1, R2, R3, R4
+    obj_counts = object_gt.groupby("sample_token").size().to_dict() if len(object_gt) else {}
+    train_counts = np.array([obj_counts.get(t, 0) for t in train_tokens], dtype=np.float64)
+    p95_crowd = float(np.percentile(train_counts, r3_pct)) if len(train_counts) else 0.0
+    sorted_train_counts = np.sort(train_counts) if len(train_counts) else np.array([0.0])
+
+    fs_counts = (
+        object_gt[object_gt["is_far_sparse"]].groupby("sample_token").size().to_dict() if len(object_gt) else {}
+    )
+    max_fs = max(1, max(fs_counts.values())) if fs_counts else 1
+
+    rare_grouped = (
+        object_gt[object_gt["is_rare_class"]].groupby("sample_token")["category_name"].apply(list).to_dict()
+        if len(object_gt)
+        else {}
+    )
+
+    tag_rows: List[Dict[str, Any]] = []
+    for row in frame_meta.itertuples(index=False):
+        tok = row.sample_token
+        sc_tok = row.scene_token
+
+        # R1: Rare class
+        r_cats = rare_grouped.get(tok, [])
+        if r_cats:
+            cnt_map: Dict[str, int] = {}
+            for c in r_cats:
+                cnt_map[c] = cnt_map.get(c, 0) + 1
+            strength = max(max(0.1, 1.0 - min(1.0, freq_map.get(c, 0.0) / max(r1_thr, 1e-6))) for c in cnt_map)
+            ev = ", ".join(f"{k} x{v}" for k, v in sorted(cnt_map.items()))
+            tag_rows.append({"sample_token": tok, "tag_code": "R1_RARE_CLASS", "strength": float(strength), "evidence": ev})
+
+        # R2: Far & sparse
+        n_fs = int(fs_counts.get(tok, 0))
+        if n_fs > 0:
+            tag_rows.append(
+                {
+                    "sample_token": tok,
+                    "tag_code": "R2_FAR_SPARSE",
+                    "strength": float(min(1.0, n_fs / max_fs)),
+                    "evidence": f"{n_fs} obj >{r2_dist:.0f}m <= {r2_pts}pts",
+                }
+            )
+
+        # R3: Crowded
+        n_obj = int(obj_counts.get(tok, 0))
+        if n_obj >= p95_crowd and n_obj > 0:
+            pct_rank = float(np.searchsorted(sorted_train_counts, n_obj, side="right") / max(1, len(sorted_train_counts)))
+            tag_rows.append(
+                {
+                    "sample_token": tok,
+                    "tag_code": "R3_CROWDED",
+                    "strength": min(1.0, max(0.5, pct_rank)),
+                    "evidence": f"{n_obj} objects (>= P{int(r3_pct)}={p95_crowd:.1f})",
+                }
+            )
+
+        # R4: Rain / night from scene.description
+        desc = (scene_desc_map.get(sc_tok) or "").lower()
+        hits = [kw for kw in r4_kw if kw in desc]
+        if hits:
+            strength = 1.0 if len(hits) >= 2 else 0.7
+            tag_rows.append(
+                {
+                    "sample_token": tok,
+                    "tag_code": "R4_WEATHER_NIGHT",
+                    "strength": strength,
+                    "evidence": ", ".join(hits),
+                }
+            )
+
+    gt_tag = pd.DataFrame(tag_rows, columns=["sample_token", "tag_code", "strength", "evidence"])
+
+    # Summary stats for EDA & Gate G1
+    rare_tokens = set(gt_tag["sample_token"].unique()) if len(gt_tag) else set()
+    role_stats = {}
+    for role, grp in split_assign.groupby("role"):
+        toks = set(grp["sample_token"])
+        role_stats[str(role)] = {
+            "n_scenes": int(grp["scene_token"].nunique()),
+            "n_frames": int(len(toks)),
+            "n_rare_gt_frames": int(len(toks & rare_tokens)),
+            "rare_ratio": round(len(toks & rare_tokens) / max(1, len(toks)), 4),
+        }
+
+    tag_counts = gt_tag["tag_code"].value_counts().to_dict() if len(gt_tag) else {}
+    summary = {
+        "n_frames_total": int(len(frame_meta)),
+        "n_rare_gt_total": int(len(rare_tokens)),
+        "rare_gt_ratio_total": round(len(rare_tokens) / max(1, len(frame_meta)), 4),
+        "p95_crowd_threshold_train": round(p95_crowd, 2),
+        "n_rare_classes": int(len(rare_cats)),
+        "rare_classes": sorted(rare_cats),
+        "tag_counts": {k: int(v) for k, v in tag_counts.items()},
+        "roles": role_stats,
+    }
+    return class_stat, object_gt, gt_tag, summary
+
+
+def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataFrame:
+    """Match CODA COCO-style JSON annotations (nuScenes subset) to sample_token via CAM_FRONT basename."""
+    cols = ["coda_image_id", "sample_token", "n_corner_objects", "corner_categories"]
+    if not coda_dir.exists():
+        return pd.DataFrame(columns=cols)
+
+    # Index CAM_FRONT file basenames -> sample_token
+    cam_index: Dict[str, str] = {}
+    for row in frame_meta.itertuples(index=False):
+        if row.cam_front_path:
+            cam_index[Path(row.cam_front_path).name] = row.sample_token
+
+    matched_rows: List[Dict[str, Any]] = []
+    for jf in sorted(coda_dir.glob("*.json")):
+        try:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if not isinstance(data, dict) or "images" not in data:
+            continue
+        cat_map = {c["id"]: c.get("name", str(c["id"])) for c in data.get("categories", [])}
+        anns_by_img: Dict[Any, List[str]] = {}
+        for a in data.get("annotations", []):
+            anns_by_img.setdefault(a["image_id"], []).append(cat_map.get(a.get("category_id"), "unknown"))
+
+        for im in data.get("images", []):
+            fname = Path(str(im.get("file_name", ""))).name
+            tok = cam_index.get(fname)
+            if tok is not None:
+                cats = anns_by_img.get(im["id"], [])
+                matched_rows.append(
+                    {
+                        "coda_image_id": f"{jf.stem}:{im['id']}",
+                        "sample_token": tok,
+                        "n_corner_objects": len(cats),
+                        "corner_categories": "|".join(sorted(set(cats))),
+                    }
+                )
+    return pd.DataFrame(matched_rows, columns=cols).drop_duplicates(subset=["sample_token"])
+
+
+def extract_from_nuscenes(nusc, version: str) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, str], pd.DataFrame]:
+    """Read nuScenes tables via devkit and return (frame_meta, scene_df, scene_desc_map, raw_objects)."""
+    from nuscenes.utils.splits import create_splits_scenes
+
+    splits = create_splits_scenes()
+    if version == "v1.0-mini":
+        train_scenes = set(splits["mini_train"])
+        val_scenes = set(splits["mini_val"])
+    else:
+        train_scenes = set(splits["train"])
+        val_scenes = set(splits["val"])
+
+    log_loc = {l["token"]: l["location"] for l in nusc.log}
+    vis_level = {v["token"]: v["level"] for v in nusc.visibility}
+
+    scene_rows = []
+    scene_desc_map: Dict[str, str] = {}
+    scene_meta: Dict[str, Tuple[str, str]] = {}
+    for sc in nusc.scene:
+        name = sc["name"]
+        off = "val" if name in val_scenes else ("train" if name in train_scenes else "other")
+        loc = log_loc.get(sc["log_token"], "")
+        scene_rows.append(
+            {
+                "scene_token": sc["token"],
+                "scene_name": name,
+                "official_split": off,
+                "nbr_samples": int(sc["nbr_samples"]),
+            }
+        )
+        scene_desc_map[sc["token"]] = sc.get("description", "")
+        scene_meta[sc["token"]] = (name, loc)
+
+    scene_df = pd.DataFrame(scene_rows)
+
+    frame_rows = []
+    obj_rows = []
+    for sample in nusc.sample:
+        s_tok = sample["token"]
+        sc_tok = sample["scene_token"]
+        sc_name, loc = scene_meta[sc_tok]
+
+        sd_lidar = nusc.get("sample_data", sample["data"]["LIDAR_TOP"])
+        ep = nusc.get("ego_pose", sd_lidar["ego_pose_token"])
+        ego_x, ego_y = float(ep["translation"][0]), float(ep["translation"][1])
+
+        cam_path = ""
+        if "CAM_FRONT" in sample["data"]:
+            sd_cam = nusc.get("sample_data", sample["data"]["CAM_FRONT"])
+            cam_path = sd_cam["filename"]
+
+        ts = int(sample["timestamp"])
+        frame_rows.append(
+            {
+                "sample_token": s_tok,
+                "scene_token": sc_tok,
+                "scene_name": sc_name,
+                "location": loc,
+                "timestamp": ts,
+                "local_hour": compute_local_hour(ts, loc),
+                "lidar_path": sd_lidar["filename"],
+                "cam_front_path": cam_path,
+            }
+        )
+
+        for ann_tok in sample["anns"]:
+            ann = nusc.get("sample_annotation", ann_tok)
+            ax, ay = float(ann["translation"][0]), float(ann["translation"][1])
+            dist = math.hypot(ax - ego_x, ay - ego_y)
+            obj_rows.append(
+                {
+                    "ann_token": ann_tok,
+                    "sample_token": s_tok,
+                    "scene_token": sc_tok,
+                    "category_name": ann["category_name"],
+                    "distance_m": dist,
+                    "num_lidar_pts": int(ann["num_lidar_pts"]),
+                    "visibility_level": vis_level.get(ann["visibility_token"], ""),
+                }
+            )
+
+    frame_meta = pd.DataFrame(frame_rows)
+    raw_objects = pd.DataFrame(
+        obj_rows,
+        columns=["ann_token", "sample_token", "scene_token", "category_name", "distance_m", "num_lidar_pts", "visibility_level"],
+    )
+    return frame_meta, scene_df, scene_desc_map, raw_objects
+
+
+def run_g1(
+    dataroot: Path,
+    version: str,
+    cfg: Dict[str, Any],
+    out_dir: Path,
+    coda_dir: Optional[Path] = None,
+) -> Dict[str, Any]:
+    from nuscenes.nuscenes import NuScenes
+
+    nusc = NuScenes(version=version, dataroot=str(dataroot), verbose=False)
+    frame_meta, scene_df, scene_desc_map, raw_objects = extract_from_nuscenes(nusc, version)
+
+    sp_cfg = cfg["split"]
+    scene_splits = assign_scene_splits(
+        scene_df,
+        seed=int(sp_cfg["seed"]),
+        n0_target_frames=int(sp_cfg["n0_target_frames"]),
+        calib_scene_ratio=float(sp_cfg["calib_scene_ratio"]),
+    )
+    split_assign = frame_meta[["sample_token", "scene_token", "scene_name"]].merge(
+        scene_splits[["scene_token", "official_split", "role"]], on="scene_token", how="left"
+    )
+
+    class_stat, object_gt, gt_tag, summary = build_gt_tables(
+        frame_meta, split_assign, scene_desc_map, raw_objects, cfg["ground_truth"]
+    )
+    coda_match = match_coda_annotations(frame_meta, coda_dir) if coda_dir is not None else pd.DataFrame(
+        columns=["coda_image_id", "sample_token", "n_corner_objects", "corner_categories"]
+    )
+    summary["version"] = version
+    summary["n_coda_matched_frames"] = int(len(coda_match))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frame_meta.to_parquet(out_dir / "frame_meta.parquet", index=False)
+    split_assign.to_parquet(out_dir / "split_assign.parquet", index=False)
+    class_stat.to_parquet(out_dir / "class_stat.parquet", index=False)
+    object_gt.to_parquet(out_dir / "object_gt.parquet", index=False)
+    gt_tag.to_parquet(out_dir / "gt_tag.parquet", index=False)
+    coda_match.to_parquet(out_dir / "coda_match.parquet", index=False)
+    (out_dir / "gt_summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # Export role token lists for convenient training/mining consumption
+    for role, grp in split_assign.groupby("role"):
+        toks = grp["sample_token"].tolist()
+        (out_dir / f"tokens_{role}.json").write_text(json.dumps(toks), encoding="utf-8")
+
+    return summary
+
+
+def main(argv: Optional[Sequence[str]] = None) -> None:
+    p = argparse.ArgumentParser(description="G1: Build FRAME_META, SPLIT_ASSIGN, GT_TAG, CODA_MATCH")
+    p.add_argument("--config", required=True)
+    p.add_argument("--dataroot", required=True)
+    p.add_argument("--version", default="v1.0-mini")
+    p.add_argument("--out_dir", required=True)
+    p.add_argument("--coda_dir", default=None)
+    args = p.parse_args(argv)
+
+    cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
+    summary = run_g1(
+        dataroot=Path(args.dataroot),
+        version=args.version,
+        cfg=cfg,
+        out_dir=Path(args.out_dir),
+        coda_dir=Path(args.coda_dir) if args.coda_dir else None,
+    )
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
