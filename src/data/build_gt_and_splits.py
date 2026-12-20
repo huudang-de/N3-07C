@@ -245,42 +245,53 @@ def build_gt_tables(
     return class_stat, object_gt, gt_tag, summary
 
 
-def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataFrame:
-    """Match CODA Base annotations (nuscenes_sample_tokens.json and/or corner_case.json) to sample_token."""
-    cols = ["coda_image_id", "sample_token", "n_corner_objects", "corner_categories"]
+def match_coda_annotations(
+    frame_meta: pd.DataFrame,
+    coda_dir: Path,
+    cam_sd_to_sample: Optional[Dict[str, str]] = None,
+) -> pd.DataFrame:
+    """Match CODA Base (nuscenes_indices.json + corner_case.json) to nuScenes sample_token."""
+    cols = ["coda_image_id", "sample_token", "n_corner_objects", "corner_categories", "coda_weather", "coda_period"]
     if not coda_dir.exists():
         return pd.DataFrame(columns=cols)
 
     valid_tokens = set(frame_meta["sample_token"].tolist())
+    sd_map = cam_sd_to_sample or {}
     cam_index: Dict[str, str] = {}
     for row in frame_meta.itertuples(index=False):
         if row.cam_front_path:
             cam_index[Path(row.cam_front_path).name] = row.sample_token
 
+    def _resolve_tok(raw_tok: Any) -> Optional[str]:
+        if not isinstance(raw_tok, str):
+            return None
+        if raw_tok in valid_tokens:
+            return raw_tok
+        return sd_map.get(raw_tok)
+
+    # Pass 1: Load nuscenes_indices.json mapping {coda_file_name -> sample_token / sample_data_token}
+    fname_to_tok: Dict[str, str] = {}
+    for jf in sorted(coda_dir.rglob("*.json")):
+        low = jf.name.lower()
+        if "nuscenes" in low and ("indice" in low or "token" in low):
+            try:
+                data = json.loads(jf.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if isinstance(data, dict):
+                for fname, raw_tok in data.items():
+                    tok = _resolve_tok(raw_tok)
+                    if tok is not None:
+                        fname_to_tok[Path(str(fname)).name] = tok
+
+    # Pass 2: Join with COCO-style corner_case.json
     matched_rows: List[Dict[str, Any]] = []
+    seen_tokens = set()
     for jf in sorted(coda_dir.rglob("*.json")):
         try:
             data = json.loads(jf.read_text(encoding="utf-8"))
         except Exception:
             continue
-
-        # Format 1: nuscenes_sample_tokens.json (list of tokens or dict containing tokens)
-        if "token" in jf.name.lower():
-            items = data.items() if isinstance(data, dict) else enumerate(data if isinstance(data, list) else [])
-            for k, v in items:
-                tok = v if isinstance(v, str) else (v.get("sample_token") if isinstance(v, dict) else None)
-                if tok in valid_tokens:
-                    matched_rows.append(
-                        {
-                            "coda_image_id": f"{jf.stem}:{k}",
-                            "sample_token": tok,
-                            "n_corner_objects": 1,
-                            "corner_categories": "coda_corner_case",
-                        }
-                    )
-            continue
-
-        # Format 2: COCO-style corner_case.json
         if not isinstance(data, dict) or "images" not in data:
             continue
         cat_map = {c["id"]: c.get("name", str(c["id"])) for c in data.get("categories", [])}
@@ -290,7 +301,11 @@ def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataF
 
         for im in data.get("images", []):
             fname = Path(str(im.get("file_name", ""))).name
-            tok = im.get("sample_token") if im.get("sample_token") in valid_tokens else cam_index.get(fname)
+            tok = (
+                _resolve_tok(im.get("sample_token"))
+                or fname_to_tok.get(fname)
+                or cam_index.get(fname)
+            )
             if tok is not None:
                 cats = anns_by_img.get(im["id"], [])
                 matched_rows.append(
@@ -299,14 +314,30 @@ def match_coda_annotations(frame_meta: pd.DataFrame, coda_dir: Path) -> pd.DataF
                         "sample_token": tok,
                         "n_corner_objects": len(cats),
                         "corner_categories": "|".join(sorted(set(cats))),
+                        "coda_weather": str(im.get("weather", "")),
+                        "coda_period": str(im.get("period", "")),
                     }
                 )
+                seen_tokens.add(tok)
+
+    # Fallback if nuscenes_indices.json exists without corner_case.json
+    for fname, tok in fname_to_tok.items():
+        if tok not in seen_tokens:
+            matched_rows.append(
+                {
+                    "coda_image_id": fname,
+                    "sample_token": tok,
+                    "n_corner_objects": 1,
+                    "corner_categories": "coda_corner_case",
+                    "coda_weather": "",
+                    "coda_period": "",
+                }
+            )
+
     if not matched_rows:
         return pd.DataFrame(columns=cols)
-    # Prefer richer COCO rows over generic token-only rows when both exist
     df = pd.DataFrame(matched_rows, columns=cols)
-    df = df.sort_values("n_corner_objects", ascending=False).drop_duplicates(subset=["sample_token"]).reset_index(drop=True)
-    return df
+    return df.sort_values("n_corner_objects", ascending=False).drop_duplicates(subset=["sample_token"]).reset_index(drop=True)
 
 
 def extract_from_nuscenes(nusc, version: str) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, str], pd.DataFrame]:
@@ -424,8 +455,17 @@ def run_g1(
     class_stat, object_gt, gt_tag, summary = build_gt_tables(
         frame_meta, split_assign, scene_desc_map, raw_objects, cfg["ground_truth"]
     )
-    coda_match = match_coda_annotations(frame_meta, coda_dir) if coda_dir is not None else pd.DataFrame(
-        columns=["coda_image_id", "sample_token", "n_corner_objects", "corner_categories"]
+    cam_sd_to_sample = {
+        s["data"]["CAM_FRONT"]: s["token"]
+        for s in nusc.sample
+        if "CAM_FRONT" in s.get("data", {})
+    }
+    coda_match = (
+        match_coda_annotations(frame_meta, coda_dir, cam_sd_to_sample=cam_sd_to_sample)
+        if coda_dir is not None
+        else pd.DataFrame(
+            columns=["coda_image_id", "sample_token", "n_corner_objects", "corner_categories", "coda_weather", "coda_period"]
+        )
     )
     summary["version"] = version
     summary["n_coda_matched_frames"] = int(len(coda_match))
