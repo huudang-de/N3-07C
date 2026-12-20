@@ -1,0 +1,106 @@
+# N3-07C — Cấu hình trung tâm (Thiết kế v2)
+project:
+  id: N3-07C
+  name: RareFrame Miner
+  repo_url: https://github.com/huudang-de/N3-07C.git
+  drive_folder_id: 13uBwW4o_WVdtQYneYCu6ubAEuJlin5Iv
+  # Đường dẫn thư mục trên Google Drive sau khi mount trong Colab
+  # (chỉnh lại nếu tên thư mục tương ứng với ID trên khác "N3-07C")
+  drive_root: /content/drive/MyDrive/N3-07C
+
+paths:
+  nuscenes_mini: nuscenes/v1.0-mini
+  nuscenes_trainval: nuscenes/v1.0-trainval
+  coda: coda
+  tables: tables
+  runs: runs
+  mining: mining
+  audit: audit
+  reports: reports
+
+split:
+  seed: 42
+  by_scene: true          # Bắt buộc chia theo scene để chống rò dữ liệu
+  n0_target_frames: 4000  # Số frame xấp xỉ cho mô hình base A
+  m_select_frames: 2000   # Số frame bổ sung cho nhánh A+, B, C (tổng 6.000)
+  calib_scene_ratio: 0.10 # Tỉ lệ scene train tách riêng để chỉnh trọng số miner
+
+ground_truth:
+  # Nhóm Few theo LT3D (Peri et al., CoRL 2022) + lớp < 1% annotation
+  r1_freq_threshold: 0.01
+  r1_lt3d_few_classes:
+    - animal
+    - human.pedestrian.stroller
+    - human.pedestrian.wheelchair
+    - human.pedestrian.construction_worker
+    - human.pedestrian.personal_mobility
+    - human.pedestrian.police_officer
+    - vehicle.emergency.ambulance
+    - vehicle.emergency.police
+    - movable_object.debris
+    - movable_object.pushable_pullable
+  r2_min_distance_m: 40.0
+  r2_max_lidar_pts: 5
+  r3_object_count_percentile: 95
+  r4_keywords:
+    - rain
+    - night
+
+miner:
+  # Chỉ đọc FRAME_META, PREDICTION, FRAME_SIGNAL và point cloud — KHÔNG đọc nhãn
+  pred_score_save_min: 0.10     # Ngưỡng lưu PREDICTION sau NMS để giữ box bất định
+  uncertain_score_range: [0.20, 0.50]
+  pred_crowd_score_min: 0.30
+  rare_in_10_classes:
+    - construction_vehicle
+    - bicycle
+    - motorcycle
+    - trailer
+    - bus
+  near_noise_radius_m: 3.0
+  night_local_hours: [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5]
+  weights:
+    R1: 1.0
+    R2: 0.8
+    R3: 0.6
+    R4: 0.7
+  multi_tag_bonus_beta: 0.3
+  scene_diversity_penalty: 0.85
+  min_time_gap_sec: 3.0         # Giãn thời gian tối thiểu giữa 2 frame được chọn (Day 19)
+
+evaluation_layer_a:
+  k_values: [50, 100, 500]
+  baseline_seed: 99
+  default_review_seconds: 25.0  # Cập nhật bằng kết quả đo thật từ HUMAN_AUDIT
+
+training_layer_b:
+  framework: OpenPCDet          # Phương án dự phòng: mmdetection3d
+  architecture: PointPillars
+  max_sweeps: 1                 # Chỉ dùng 1 sweep (keyframe) để phù hợp Colab + Drive
+  epochs: 20                    # Chốt lại sau khi đo thời gian 1 epoch ở G0
+  batch_size: 4
+  seeds: [42, 102, 202]
+  checkpoint_every_epoch: true
+  branches: [A, A_plus, B, C]
+  eval_classes_10:
+    - car
+    - truck
+    - construction_vehicle
+    - bus
+    - trailer
+    - barrier
+    - motorcycle
+    - bicycle
+    - pedestrian
+    - traffic_cone
+  eval_rare_subset_5:
+    - construction_vehicle
+    - bicycle
+    - motorcycle
+    - trailer
+    - bus
+  distance_slices_m:
+    - [0, 20]
+    - [20, 40]
+    - [40, 200]
+  stopping_min_delta_pct: 1.0   # Dừng vòng lặp nếu 2 vòng liên tiếp tăng < 1 điểm %
