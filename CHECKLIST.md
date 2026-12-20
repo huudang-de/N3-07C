@@ -23,13 +23,12 @@
 ---
 
 ## G1. Dữ liệu, phân chia `scene` & Ground truth
-- [ ] Viết script tải từng blob `v1.0-trainval`, chỉ giải nén `samples/LIDAR_TOP` + metadata rồi xoá file nén (kiểm tra tổng dung lượng)
-- [ ] Trích bảng `FRAME_META` (token, scene, location, timestamp, `local_hour`, đường dẫn LiDAR)
-- [ ] Chia `SPLIT_ASSIGN` **theo scene**: `val` (chính thức), `n0` (~4.000 frame), `calib` (~10% scene train), `pool` (phần train còn lại)
-- [ ] Viết test trong `tests/` kiểm tra **0 trùng `scene`** giữa `n0`, `calib`, `pool`, `val` và tái lập theo seed
-- [ ] Chạy EDA trên tập train: phân phối lớp (đối chiếu nhóm Few của LT3D), khoảng cách vs `num_lidar_pts`, phân vị số vật thể (P95), từ khoá `rain`/`night` trong `scene.description`
-- [ ] Chốt ngưỡng GT và sinh `OBJECT_GT`, `CLASS_STAT`, `GT_TAG` cho 100% keyframe
-- [ ] Tải chú thích CODA, ghép phần nuScenes (134 cảnh) về `sample_token` → bảng `CODA_MATCH` (ghi rõ tỉ lệ ghép được)
+- [x] Viết script tải từng blob `v1.0-trainval` (`src/data/G0_download_data.ipynb`, chỉ rút `samples/LIDAR_TOP` + metadata)
+- [x] Viết pipeline G1 (`src/data/build_gt_and_splits.py` + `src/data/G1_build_gt_and_splits.ipynb`): `FRAME_META`, `SPLIT_ASSIGN` theo `scene`, `OBJECT_GT`, `CLASS_STAT`, `GT_TAG` R1–R4, `CODA_MATCH`
+- [x] Viết test trong `tests/test_splits_and_gt.py` kiểm tra **0 trùng `scene`**, tái lập theo seed, chống vòng lặp và chống rò `val` (đã pass cục bộ)
+- [ ] Chạy Notebook G1 trên `v1.0-mini` để kiểm tra trọn vòng
+- [ ] Tải xong `v1.0-trainval` (metadata + 10 LiDAR blobs) & chú thích CODA lên Drive
+- [ ] Chạy Notebook G1 trên `v1.0-trainval`, rà soát EDA và chốt ngưỡng R1–R4
 - **Gate G1:** 100% keyframe có `GT_TAG`, test chống rò dữ liệu pass, thống kê R1–R4 hợp lý.
 
 ---
