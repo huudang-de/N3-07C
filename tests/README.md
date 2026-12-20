@@ -1,9 +1,23 @@
 # Kiểm thử (`tests/`)
 
-Thư mục chứa các kiểm thử và script xác minh chất lượng cho dự án N3-07C:
+Thư mục chứa toàn bộ bộ kiểm thử tự động cho dự án **N3-07C v2**:
 
-- **Kiểm tra chống rò dữ liệu:** xác nhận không trùng `scene` giữa `n0`, `calib`, `pool`, `val`.
-- **Kiểm tra chống vòng lặp:** xác nhận miner không nhìn nhãn không đọc bảng nhãn (`sample_annotation`, `instance`, `scene.description`, `GT_TAG`, `CODA_MATCH`).
-- **Kiểm thử logic tính chỉ số:** kiểm tra công thức Precision@K, Recall@K, Rare/hour (Lớp A) và tổng hợp trung bình ± độ lệch chuẩn qua 3 seed (Lớp B).
-- **Kiểm tra cấu hình & tái lập:** xác nhận chạy lại với cùng seed cho cùng tập `SPLIT_ASSIGN` và `TRAIN_SUBSET`.
-- **Auto QC 3D & chuỗi frame:** kiểm tra bất thường cao độ mặt đất (`z`), kích thước cuboid không tự co bất hợp lý khi điểm thưa, và `IoU ≥ 0.7` nếu chiếu kiểm chéo 3D→2D.
+| Tệp | Phạm vi kiểm thử |
+|---|---|
+| `test_config_and_auto_qc.py` | Hợp lệ của `src/config.yaml`, tái lập `TRAIN_SUBSET`, augmentation LiDAR và **Auto QC 3D** (cao độ `z`, co kích thước qua chuỗi frame, `IoU ≥ 0.7` kiểm chéo 2D–3D) |
+| `test_splits_and_gt.py` | Chống rò dữ liệu (`0` trùng `scene` giữa `n0`, `calib`, `pool`, `val`), tái lập `SPLIT_ASSIGN`, chống rò `val` vào `P95`, luật GT R1–R4, ghép CODA & múi giờ |
+| `test_mining_and_eval_a.py` | **Chống vòng lặp (kiểm tra AST)** cho `label_free_miner.py` & `infer_pp.py`, thống kê point cloud, đa dạng `Δt ≥ 3 s` + phạt `scene`, công thức Precision@K / Recall@K / Rare-hour, kích thước bằng nhau các nhánh G4 |
+| `test_eval_layer_b.py` | AP khoảng cách tâm BEV theo lát cắt (`dist_40_plus`, `rain`…) và tổng hợp 3 seed + kiểm định **BR-06 (`Δ > std`)** |
+| `test_export_web_data.py` | Xuất tệp `frames.json` thật cho `web/demo.html` |
+| `test_pointpillars.py` | Forward, loss/backward, decode + circle NMS, point cloud rỗng, đếm điểm BEV, lưu & resume checkpoint `PointPillarsCenterNet` |
+| `run_all.py` | Chạy toàn bộ bộ kiểm thử bằng một lệnh |
+
+## Cách chạy
+
+```bash
+# Chạy toàn bộ 6 bộ test (bao gồm train/resume PointPillars CPU)
+python tests/run_all.py
+
+# Chạy nhanh 5 bộ test logic/QC (bỏ qua train CPU)
+python tests/run_all.py --fast
+```
