@@ -11,6 +11,7 @@ Thư mục chứa toàn bộ bộ kiểm thử tự động cho dự án **N3-07
 | `test_export_web_data.py` | Xuất tệp `frames.json` thật cho `web/demo.html` |
 | `test_pointpillars.py` | Forward, loss/backward, decode + circle NMS, point cloud rỗng, đếm điểm BEV, lưu & resume checkpoint `PointPillarsCenterNet` |
 | `run_all.py` | Chạy toàn bộ bộ kiểm thử bằng một lệnh |
+| `TEST_PLAN.md` | Bảng 18 Test Case (`TC-01`–`TC-18`) ánh xạ trực tiếp tới `FR`/`BR` trong BRD |
 
 ## Cách chạy
 

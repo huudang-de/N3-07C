@@ -1,4 +1,4 @@
-"""Unit tests for G4 Layer B evaluation (sliced BEV AP and 3-seed BR-06 aggregation)."""
+"""Kiểm thử Lớp B (G4): tính AP khoảng cách tâm BEV theo lát cắt và tổng hợp 3 seed theo BR-06."""
 from __future__ import annotations
 
 import pandas as pd
@@ -7,6 +7,7 @@ from src.eval.eval_layer_b import aggregate_3seed_results, compute_sliced_bev_ap
 
 
 def test_sliced_bev_ap_exact_and_shifted():
+    """Xác nhận BEV AP = 1.0 khi dự đoán khớp trong 0.5 m, lọc đúng lát cắt mưa/>40 m và giảm khi lệch >4 m."""
     gt = pd.DataFrame(
         [
             {"sample_token": "f1", "class_name": "car", "x": 10.0, "y": 0.0, "distance_m": 10.0},
@@ -39,6 +40,7 @@ def test_sliced_bev_ap_exact_and_shifted():
 
 
 def test_aggregate_3seed_br06_significance():
+    """Xác nhận tổng hợp 3 seed tính đúng `mean ± std`, `delta` so với `A_plus` và cờ BR-06 (`Δ > std`)."""
     rows = []
     # A_plus baseline across 3 seeds: 0.27, 0.28, 0.29 (mean=0.28, std=0.01)
     for seed, ap, nds in [(42, 0.27, 0.37), (102, 0.28, 0.38), (202, 0.29, 0.39)]:

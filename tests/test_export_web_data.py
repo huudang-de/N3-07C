@@ -11,6 +11,7 @@ from src.eval.export_web_data import export_web_frames_json
 
 
 def test_export_web_frames_json():
+    """Xác nhận `export_web_frames_json` tạo đúng cấu trúc JSON thật (frames, GT, CODA, preds, metrics)."""
     fm = pd.DataFrame(
         [
             {"sample_token": "t1", "scene_name": "scene-0001", "location": "boston-seaport", "local_hour": 22},

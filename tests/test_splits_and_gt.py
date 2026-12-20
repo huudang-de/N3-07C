@@ -1,4 +1,4 @@
-"""Tests for G1: anti-leakage scene splits, anti-circularity, GT R1-R4 rules, and CODA matching."""
+"""Kiểm thử G1: chia `scene` chống rò dữ liệu, chống vòng lặp, luật GT R1–R4, ghép CODA và múi giờ."""
 from __future__ import annotations
 
 import json
@@ -29,6 +29,7 @@ def _make_fake_scenes(n_train: int = 700, n_val: int = 150, frames_per_scene: in
 
 
 def test_zero_scene_overlap_and_reproducible():
+    """Xác nhận chia `scene` ở quy mô trainval (700+150) có 0 trùng lặp giữa 4 vai trò và tái lập theo seed."""
     sc = _make_fake_scenes(700, 150, 40)
     s1 = assign_scene_splits(sc, seed=42, n0_target_frames=4000, calib_scene_ratio=0.10)
     s2 = assign_scene_splits(sc, seed=42, n0_target_frames=4000, calib_scene_ratio=0.10)
@@ -50,6 +51,7 @@ def test_zero_scene_overlap_and_reproducible():
 
 
 def test_mini_scale_splits_non_empty():
+    """Xác nhận chia `scene` ở quy mô `v1.0-mini` (8+2) đảm bảo đủ cả 4 vai trò không rỗng."""
     sc = _make_fake_scenes(8, 2, 40)
     s = assign_scene_splits(sc, seed=42, n0_target_frames=4000, calib_scene_ratio=0.10)
     for role in ["n0", "calib", "pool", "val"]:
@@ -57,6 +59,7 @@ def test_mini_scale_splits_non_empty():
 
 
 def test_gt_rules_and_no_val_leakage():
+    """Xác nhận luật R1–R4, loại box 0 điểm, regex nguyên từ (`train`≠`rain`) và `val` không rò vào `P95`."""
     # 20 train frames + 1 val frame with extreme object count (200) to verify val doesn't shift P95
     frame_rows = []
     split_rows = []
@@ -147,6 +150,7 @@ def test_gt_rules_and_no_val_leakage():
 
 
 def test_coda_matching_and_local_hour():
+    """Xác nhận ghép tệp JSON CODA về `sample_token` và quy đổi múi giờ Boston/Singapore chính xác."""
     fm = pd.DataFrame(
         [
             {"sample_token": "tok_a", "cam_front_path": "samples/CAM_FRONT/n008-2018-08-01-15-16-36-0400__CAM_FRONT__1533151603512404.jpg"},

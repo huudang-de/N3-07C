@@ -1,4 +1,4 @@
-"""Unit tests for Pure-PyTorch PointPillarsCenterNet and trainer checkpoint/resume."""
+"""Kiểm thử mô hình thuần PyTorch `PointPillarsCenterNet` và quy trình lưu/resume checkpoint."""
 from __future__ import annotations
 
 import tempfile
@@ -14,13 +14,18 @@ from src.training.train_pp import train_model
 
 
 class _DummyLidarDataset(Dataset):
+    """Dataset giả lập đám mây điểm LiDAR dùng cho kiểm thử nhanh trên CPU."""
+
     def __init__(self, n: int = 4) -> None:
+        """Khởi tạo dataset giả lập gồm `n` frame."""
         self.n = n
 
     def __len__(self) -> int:
+        """Trả về số lượng frame giả lập."""
         return self.n
 
     def __getitem__(self, idx: int):
+        """Sinh cặp đám mây điểm và 2 hộp nhãn mẫu tại chỉ số `idx`."""
         g = torch.Generator().manual_seed(100 + idx)
         pts = torch.rand((200, 4), generator=g)
         pts[:, 0] = pts[:, 0] * 80.0 - 40.0
@@ -35,6 +40,7 @@ class _DummyLidarDataset(Dataset):
 
 
 def test_forward_loss_decode():
+    """Xác nhận lan truyền xuôi, tính loss/lan truyền ngược và giải mã hộp 3D sau circle NMS không lỗi."""
     model = PointPillarsCenterNet()
     ds = _DummyLidarDataset(2)
     batch = collate_lidar_batch([ds[0], ds[1]])
@@ -49,12 +55,14 @@ def test_forward_loss_decode():
 
 
 def test_empty_pointcloud_handled():
+    """Xác nhận mô hình xử lý an toàn trường hợp frame có đám mây điểm rỗng `(0, 4)`."""
     model = PointPillarsCenterNet()
     preds = model([torch.zeros((0, 4))])
     assert preds["hm"].shape == (1, 10, 128, 128)
 
 
 def test_count_points_in_boxes_bev():
+    """Xác nhận hàm `count_points_in_boxes_bev` đếm chính xác số điểm LiDAR rơi vào trong hộp xoay BEV."""
     pts = np.array([[10.0, 5.0], [10.5, 5.2], [50.0, 50.0]], dtype=np.float32)
     boxes = np.array([[10.0, 5.0, 0.0, 2.0, 4.0, 1.5, 0.0]], dtype=np.float32)
     cnt = count_points_in_boxes_bev(pts, boxes)
@@ -62,6 +70,7 @@ def test_count_points_in_boxes_bev():
 
 
 def test_train_save_and_resume():
+    """Xác nhận `train_model` lưu checkpoint epoch 1 và resume mượt sang epoch 2 không lỗi scheduler."""
     ds = _DummyLidarDataset(4)
     with tempfile.TemporaryDirectory() as tmp:
         run_dir = Path(tmp) / "smoke"

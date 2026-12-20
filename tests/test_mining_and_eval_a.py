@@ -1,4 +1,4 @@
-"""Tests for G2 + G3: anti-circularity AST check, diversity Δt >= 3s, Layer A metrics, and G4 subsets."""
+"""Kiểm thử G2 + G3: chống vòng lặp bằng AST, thống kê point cloud, đa dạng Δt ≥ 3 s, chỉ số Lớp A và nhánh G4."""
 from __future__ import annotations
 
 import ast
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_anti_circularity_no_gt_references():
-    """Verify label-free miner and inference modules never reference GT or annotation tables."""
+    """Xác nhận bằng AST rằng `label_free_miner.py` và `infer_pp.py` không tham chiếu bất kỳ bảng GT/nhãn nào."""
     forbidden = [
         "gt_tag",
         "object_gt",
@@ -40,6 +40,7 @@ def test_anti_circularity_no_gt_references():
 
 
 def test_pc_frame_stats_rain_and_unmatched_cluster():
+    """Xác nhận `compute_pc_frame_stats` đếm đúng cụm điểm lạ ngoài box và tăng tỉ lệ nhiễu gần khi có mưa."""
     # Base points far away + 1 cluster at (10.5, 0.5, 0.5) of 12 points inside grid cell (10, 0)
     rng = np.random.default_rng(7)
     cluster = np.column_stack([10.5 + rng.uniform(-0.2, 0.2, 12), 0.5 + rng.uniform(-0.2, 0.2, 12), np.full(12, 0.5), np.ones(12)])
@@ -63,6 +64,7 @@ def test_pc_frame_stats_rain_and_unmatched_cluster():
 
 
 def test_rank_with_diversity_time_gap_and_scene_penalty():
+    """Xác nhận `rank_with_diversity` hoãn các frame cùng `scene` cách nhau dưới 3 giây và áp phạt trùng `scene`."""
     # 6 frames in scene_A spaced 0.5s apart (high scores) + 2 frames in scene_B (slightly lower score)
     fm = pd.DataFrame(
         [
@@ -91,6 +93,7 @@ def test_rank_with_diversity_time_gap_and_scene_penalty():
 
 
 def test_layer_a_metrics_and_g4_subsets():
+    """Xác nhận công thức Precision@K, Recall@K (nuScenes & CODA), Rare/hour và 3 nhánh G4 có cùng kích thước."""
     # 10 pool frames: f0..f3 are GT rare (f0, f1 also CODA), f4..f9 are non-rare
     pool_tokens = [f"f{i}" for i in range(10)]
     ranked_miner = [f"f{i}" for i in range(10)]  # Perfect miner places all 4 rare frames first
@@ -140,6 +143,7 @@ def test_layer_a_metrics_and_g4_subsets():
 
 
 def test_signal_pipeline_and_calibration():
+    """Xác nhận chuỗi `build_frame_signals` → `score_signals` → `calibrate_weights_on_calib` chạy đúng thứ hạng."""
     fm = pd.DataFrame(
         [
             {"sample_token": f"f{i}", "scene_token": f"sc{i}", "timestamp": i * 5_000_000, "local_hour": 22 if i < 2 else 14}
