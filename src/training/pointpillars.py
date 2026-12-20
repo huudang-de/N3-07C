@@ -1,7 +1,7 @@
-"""Pure-PyTorch PointPillars + CenterHead for nuScenes 1-sweep LiDAR.
+"""Mô hình PointPillars + CenterHead thuần PyTorch cho dữ liệu LiDAR 1-sweep nuScenes.
 
-No spconv / OpenPCDet / custom C++ extensions required — runs cleanly on any
-PyTorch + CUDA + Python version (including Google Colab Python 3.13 / CUDA 13).
+Không phụ thuộc `spconv`, `OpenPCDet` hay phần mở rộng C++/CUDA ngoài — chạy ổn định
+trên mọi phiên bản PyTorch/CUDA/Python (bao gồm Google Colab Python 3.13 + CUDA 13.0).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ OUT_STRIDE: int = 4  # 128 x 128 CenterHead output (0.8 m / cell)
 
 
 class PillarEncoder(nn.Module):
-    """Vectorized pure-PyTorch PointPillars encoder using scatter_reduce."""
+    """Bộ mã hoá PointPillars thuần PyTorch dùng `scatter_reduce_` tạo bản đồ BEV 2D."""
 
     def __init__(
         self,
@@ -41,6 +41,14 @@ class PillarEncoder(nn.Module):
         in_channels: int = 4,
         out_channels: int = 64,
     ) -> None:
+        """Khởi tạo bộ mã hoá pillar.
+
+        Args:
+            pc_range: Giới hạn không gian `(x_min, y_min, z_min, x_max, y_max, z_max)` (mét).
+            voxel_size: Kích thước ô pillar `(vx, vy)` trên mặt phẳng BEV (mét).
+            in_channels: Số kênh đầu vào của mỗi điểm LiDAR (mặc định 4: `x, y, z, intensity`).
+            out_channels: Số kênh đặc trưng xuất ra trên bản đồ BEV.
+        """
         super().__init__()
         self.pc_range = pc_range
         self.voxel_size = voxel_size
@@ -56,6 +64,14 @@ class PillarEncoder(nn.Module):
         )
 
     def forward(self, points_list: List[torch.Tensor]) -> torch.Tensor:
+        """Mã hoá danh sách đám mây điểm của lô thành ảnh đặc trưng BEV `(B, C, H, W)`.
+
+        Args:
+            points_list: Danh sách `B` tensor đám mây điểm, mỗi tensor có dạng `(N_i, 4)`.
+
+        Returns:
+            Tensor bản đồ BEV kích thước `(B, out_channels, grid_h, grid_w)`.
+        """
         device = next(self.parameters()).device
         dtype = next(self.parameters()).dtype
         B = len(points_list)
@@ -130,9 +146,15 @@ def _conv_block(in_c: int, out_c: int, stride: int, n_layers: int) -> nn.Sequent
 
 
 class BEVBackbone(nn.Module):
-    """Standard 3-stage PointPillars 2D CNN + FPN fused at stride 4 (128x128)."""
+    """Xương sống CNN 2D 3 tầng chuẩn PointPillars kết hợp FPN tại stride 4 (`128 × 128`)."""
 
     def __init__(self, in_channels: int = 64, out_channels: int = 256) -> None:
+        """Khởi tạo xương sống BEV 2D.
+
+        Args:
+            in_channels: Số kênh đầu vào từ `PillarEncoder`.
+            out_channels: Số kênh đặc trưng hợp nhất đưa vào đầu phát hiện.
+        """
         super().__init__()
         self.block1 = _conv_block(in_channels, 64, stride=2, n_layers=3)   # 256x256
         self.block2 = _conv_block(64, 128, stride=2, n_layers=4)           # 128x128
@@ -160,6 +182,14 @@ class BEVBackbone(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Trích và hợp nhất đặc trưng đa tỉ lệ từ bản đồ BEV.
+
+        Args:
+            x: Tensor đầu vào kích thước `(B, in_channels, 512, 512)`.
+
+        Returns:
+            Tensor đặc trưng đã hợp nhất kích thước `(B, out_channels, 128, 128)`.
+        """
         x1 = self.block1(x)
         x2 = self.block2(x1)
         x3 = self.block3(x2)
@@ -167,9 +197,15 @@ class BEVBackbone(nn.Module):
 
 
 class CenterHead(nn.Module):
-    """Anchor-free CenterPoint 2D BEV head for 10 nuScenes classes."""
+    """Đầu dự đoán không neo (anchor-free) kiểu CenterPoint cho 10 lớp chuẩn nuScenes."""
 
     def __init__(self, in_channels: int = 256, num_classes: int = len(DETECTION_CLASSES)) -> None:
+        """Khởi tạo các nhánh dự đoán heatmap, độ lệch tâm, cao độ, kích thước và góc quay.
+
+        Args:
+            in_channels: Số kênh đặc trưng đầu vào từ `BEVBackbone`.
+            num_classes: Số lớp phát hiện (mặc định 10 lớp chuẩn nuScenes).
+        """
         super().__init__()
         self.num_classes = num_classes
         self.shared = nn.Sequential(
@@ -187,6 +223,14 @@ class CenterHead(nn.Module):
         nn.init.constant_(self.hm.bias, -2.19)
 
     def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
+        """Dự đoán các bản đồ đầu ra `hm`, `reg`, `height`, `dim`, `rot`.
+
+        Args:
+            x: Tensor đặc trưng BEV kích thước `(B, in_channels, H, W)`.
+
+        Returns:
+            Từ điển 5 tensor đầu ra tương ứng với heatmap và các nhánh hồi quy 3D.
+        """
         f = self.shared(x)
         return {
             "hm": self.hm(f),
@@ -198,7 +242,7 @@ class CenterHead(nn.Module):
 
 
 class PointPillarsCenterNet(nn.Module):
-    """Full Pure-PyTorch PointPillars + CenterHead detector."""
+    """Mô hình phát hiện 3D hoàn chỉnh kết hợp `PillarEncoder`, `BEVBackbone` và `CenterHead`."""
 
     def __init__(
         self,
@@ -206,6 +250,13 @@ class PointPillarsCenterNet(nn.Module):
         pc_range: Tuple[float, ...] = PC_RANGE,
         voxel_size: Tuple[float, float] = VOXEL_SIZE,
     ) -> None:
+        """Khởi tạo toàn bộ kiến trúc `PointPillarsCenterNet`.
+
+        Args:
+            num_classes: Số lớp phát hiện (mặc định 10 lớp chuẩn nuScenes).
+            pc_range: Giới hạn không gian đám mây điểm `(x_min, y_min, z_min, x_max, y_max, z_max)`.
+            voxel_size: Kích thước ô pillar `(vx, vy)` trên mặt phẳng BEV.
+        """
         super().__init__()
         self.pc_range = pc_range
         self.voxel_size = voxel_size
@@ -220,6 +271,14 @@ class PointPillarsCenterNet(nn.Module):
         self.out_h = self.encoder.grid_h // self.out_stride
 
     def forward(self, points_list: List[torch.Tensor]) -> Dict[str, torch.Tensor]:
+        """Chạy lan truyền xuôi từ danh sách đám mây điểm ra các bản đồ dự đoán 3D.
+
+        Args:
+            points_list: Danh sách `B` tensor điểm LiDAR dạng `(N_i, 4)`.
+
+        Returns:
+            Từ điển đầu ra của `CenterHead` (`hm`, `reg`, `height`, `dim`, `rot`).
+        """
         bev = self.encoder(points_list)
         feat = self.backbone(bev)
         return self.head(feat)
@@ -230,9 +289,15 @@ class PointPillarsCenterNet(nn.Module):
         gt_labels_list: List[torch.Tensor],
         device: torch.device,
     ) -> Dict[str, torch.Tensor]:
-        """Build CenterNet Gaussian heatmap & regression targets.
+        """Tạo nhãn đích heatmap Gaussian và nhãn hồi quy tại tâm vật thể trên lưới `128 × 128`.
 
-        Each gt_boxes tensor has shape (M, 7): [x, y, z, w, l, h, yaw].
+        Args:
+            gt_boxes_list: Danh sách `B` tensor hộp nhãn dạng `(M_i, 7)` gồm `[x, y, z, w, l, h, yaw]`.
+            gt_labels_list: Danh sách `B` tensor chỉ số lớp dạng `(M_i,)`.
+            device: Thiết bị tính toán (`cpu` hoặc `cuda`).
+
+        Returns:
+            Từ điển chứa `hm`, `reg`, `height`, `dim`, `rot` và mặt nạ `mask` tại các ô có tâm GT.
         """
         B, C, H, W = len(gt_boxes_list), self.num_classes, self.out_h, self.out_w
         hm = torch.zeros((B, C, H, W), device=device)
@@ -294,6 +359,17 @@ class PointPillarsCenterNet(nn.Module):
         gt_labels_list: List[torch.Tensor],
         reg_weight: float = 0.25,
     ) -> Tuple[torch.Tensor, Dict[str, float]]:
+        """Tính hàm mất mát Gaussian Focal Loss cho heatmap cộng L1 có trọng số cho các nhánh hồi quy.
+
+        Args:
+            preds: Từ điển tensor dự đoán từ `forward()`.
+            gt_boxes_list: Danh sách hộp nhãn 3D hệ LiDAR của lô.
+            gt_labels_list: Danh sách chỉ số lớp nhãn của lô.
+            reg_weight: Trọng số của thành phần hồi quy L1.
+
+        Returns:
+            Cặp `(loss_tensor, stats_dict)` gồm tổng loss và các thành phần `hm_loss`, `reg_loss`.
+        """
         device = preds["hm"].device
         tgt = self.build_targets(gt_boxes_list, gt_labels_list, device)
 
@@ -329,10 +405,19 @@ class PointPillarsCenterNet(nn.Module):
         max_per_frame: int = 200,
         nms_dist_m: float = 1.0,
     ) -> List[Dict[str, torch.Tensor]]:
-        """Decode BEV predictions to 3D boxes + class-wise circle NMS.
+        """Giải mã bản đồ BEV thành danh sách hộp 3D hệ LiDAR sau lọc cực đại cục bộ và circle NMS.
 
-        Keeps score >= score_thr (default 0.10) so uncertain boxes (0.2-0.5)
-        remain available for the label-free miner.
+        Mặc định giữ `score_thr = 0.10` để không làm mất các box bất định (`0.20–0.50`)
+        mà miner không nhìn nhãn cần dùng ở tín hiệu R1′.
+
+        Args:
+            preds: Từ điển tensor dự đoán từ `forward()`.
+            score_thr: Ngưỡng độ tin cậy tối thiểu để giữ lại dự đoán.
+            max_per_frame: Số lượng hộp tối đa giữ lại cho mỗi frame sau NMS.
+            nms_dist_m: Bán kính loại trùng tâm BEV theo từng lớp (mét).
+
+        Returns:
+            Danh sách `B` từ điển, mỗi phần tử chứa `boxes (K, 7)`, `scores (K,)` và `labels (K,)`.
         """
         hm = torch.sigmoid(preds["hm"].float())
         keep = F.max_pool2d(hm, kernel_size=3, stride=1, padding=1) == hm

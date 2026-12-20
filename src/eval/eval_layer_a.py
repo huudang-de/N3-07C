@@ -1,4 +1,4 @@
-"""G3 Layer A Evaluation: Precision@K, Recall@K (nuScenes GT & CODA), Rare/hour, calib tuning & G4 subset builder."""
+"""G3 — Đánh giá Lớp A: Precision@K, Recall@K (nuScenes GT & CODA), Rare/hour, hiệu chỉnh `calib` và chia nhánh G4."""
 from __future__ import annotations
 
 import itertools
@@ -39,7 +39,22 @@ def compute_layer_a_metrics(
     baseline_seed: int = 99,
     miner_run_id: str = "miner_lf_v1",
 ) -> pd.DataFrame:
-    """Compute Baseline (random) vs Pilot (miner) Precision@K, Recall@K, and Rare/hour on pool."""
+    """Tính bảng chỉ số Lớp A so sánh Baseline ngẫu nhiên với Pilot Miner trên tập `pool`.
+
+    Args:
+        ranked_pool_tokens: Danh sách `sample_token` của `pool` đã xếp hạng bởi miner không nhìn nhãn.
+        pool_tokens_all: Toàn bộ `sample_token` của tập `pool`.
+        gt_tag: Bảng Ground Truth `GT_TAG` (R1–R4).
+        coda_match: Bảng đối chiếu ngoài `CODA_MATCH`.
+        k_values: Các mốc `K` cần đánh giá (vd 50, 100, 500).
+        t_review_sec: Thời gian duyệt trung bình mỗi frame (giây), đo từ `HUMAN_AUDIT`.
+        miner_runtime_sec: Tổng thời gian chạy suy luận và xếp hạng miner (giây).
+        baseline_seed: Seed cố định của bộ chọn ngẫu nhiên baseline.
+        miner_run_id: Mã định danh lượt chạy miner.
+
+    Returns:
+        Bảng `MINING_METRIC` chứa `precision_at_k`, `recall_at_k`, `rare_per_hour` theo nguồn và loại tag.
+    """
     pool_list = list(pool_tokens_all)
     pool_set = set(pool_list)
     n_pool = len(pool_list)
@@ -94,7 +109,18 @@ def calibrate_weights_on_calib(
     miner_cfg: Dict[str, Any],
     k_opt: int = 100,
 ) -> Tuple[Dict[str, float], float, float]:
-    """Tune (w_R1..w_R4, beta) strictly on calib split to maximize Precision@k_opt on calib."""
+    """Tinh chỉnh bộ trọng số `(w_R1..w_R4, beta)` chỉ trên tập `calib` nhằm tối ưu `Precision@k_opt`.
+
+    Args:
+        calib_signals: Bảng `FRAME_SIGNAL` của tập `calib`.
+        calib_meta: Bảng `FRAME_META` của tập `calib`.
+        gt_tag: Bảng `GT_TAG` (chỉ đối chiếu trên phần `calib`, không đụng `pool`).
+        miner_cfg: Phần cấu hình `miner` trong `config.yaml`.
+        k_opt: Ngưỡng K dùng để tối ưu Precision trên `calib`.
+
+    Returns:
+        Bộ 3 giá trị `(best_weights, best_beta, best_calib_precision)`.
+    """
     calib_tokens = set(calib_meta["sample_token"].tolist())
     gt_any = set(gt_tag.loc[gt_tag["sample_token"].isin(calib_tokens), "sample_token"].unique()) if len(gt_tag) else set()
     k_eff = min(int(k_opt), len(calib_meta))
@@ -133,7 +159,19 @@ def build_g4_train_subsets(
     m_select: int = 2000,
     baseline_seed: int = 99,
 ) -> Dict[str, List[str]]:
-    """Build strictly equal-size N0 + M training subsets for branches A, A+, B, C."""
+    """Tạo danh sách token huấn luyện cùng kích thước `N0 + M` cho các nhánh A, A+, B, C ở G4.
+
+    Args:
+        n0_tokens: Danh sách token chung của tập `n0` (`N0` frame).
+        pool_tokens: Toàn bộ token của tập `pool`.
+        ranked_label_based: Danh sách token `pool` xếp hạng theo nhãn (cho Nhánh B).
+        ranked_label_free: Danh sách token `pool` xếp hạng không nhìn nhãn (cho Nhánh C).
+        m_select: Số frame `M` bổ sung từ `pool`.
+        baseline_seed: Seed cố định để bốc `M` frame ngẫu nhiên cho Nhánh A+.
+
+    Returns:
+        Từ điển ánh xạ tên nhánh (`A`, `A_plus`, `B`, `C`) sang danh sách `sample_token`.
+    """
     n0 = list(dict.fromkeys(n0_tokens))
     n0_set = set(n0)
     pool = [t for t in dict.fromkeys(pool_tokens) if t not in n0_set]

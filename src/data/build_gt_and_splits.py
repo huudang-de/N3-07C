@@ -1,9 +1,9 @@
-"""G1 Pipeline: Build FRAME_META, scene-level SPLIT_ASSIGN, OBJECT_GT, CLASS_STAT, GT_TAG, CODA_MATCH.
+"""G1 — Xây dựng `FRAME_META`, phân chia `SPLIT_ASSIGN` theo `scene`, Ground Truth và ghép CODA.
 
-Strict anti-circularity boundary (BR-04):
-- FRAME_META contains ONLY sensor/time/location metadata (never annotations or scene.description).
-- CLASS_STAT and R3 P95 threshold are computed strictly on official train scenes (no val leakage).
-- SPLIT_ASSIGN partitions scenes so all keyframes of a scene share one role (n0 / calib / pool / val).
+Nguyên tắc chống vòng lặp (BR-04) và chống rò dữ liệu:
+- `FRAME_META` chỉ lưu metadata cảm biến/thời gian/địa điểm (không lưu nhãn hay `scene.description`).
+- `CLASS_STAT` và các ngưỡng phân vị `P95` (R2, R3) chỉ được ước lượng trên các `scene` thuộc tập `train`.
+- `SPLIT_ASSIGN` chia theo từng `scene` để mọi keyframe của cùng 1 `scene` nằm chung một vai trò (`n0`, `calib`, `pool`, `val`).
 """
 from __future__ import annotations
 
@@ -21,7 +21,15 @@ import yaml
 
 
 def compute_local_hour(timestamp_us: int, location: str) -> int:
-    """Convert nuScenes microsecond UTC timestamp to local hour [0..23] using city location."""
+    """Chuyển dấu thời gian UTC (micro giây) của nuScenes sang giờ địa phương [0..23].
+
+    Args:
+        timestamp_us: Thời điểm ghi nhận tính theo micro giây (UTC).
+        location: Tên địa điểm trong bảng `log` (vd `boston-seaport`, `singapore-onenorth`).
+
+    Returns:
+        Giờ địa phương dạng số nguyên từ 0 đến 23.
+    """
     ts_sec = float(timestamp_us) / 1e6
     dt_utc = datetime.fromtimestamp(ts_sec, tz=timezone.utc)
     loc_low = (location or "").lower()
@@ -45,9 +53,16 @@ def assign_scene_splits(
     n0_target_frames: int = 4000,
     calib_scene_ratio: float = 0.10,
 ) -> pd.DataFrame:
-    """Assign every scene in scene_df to role in {'val', 'n0', 'calib', 'pool'} with zero overlap.
+    """Phân chia từng `scene` vào đúng một vai trò (`val`, `n0`, `calib`, `pool`), không trùng lặp.
 
-    Expects columns: ['scene_token', 'scene_name', 'official_split', 'nbr_samples'].
+    Args:
+        scene_df: Bảng chứa cột `scene_token`, `scene_name`, `official_split`, `nbr_samples`.
+        seed: Hạt giống ngẫu nhiên để đảm bảo tái lập.
+        n0_target_frames: Số frame mục tiêu cho tập huấn luyện mô hình base A (`n0`).
+        calib_scene_ratio: Tỉ lệ `scene` tập `train` dành riêng cho bước hiệu chỉnh trọng số (`calib`).
+
+    Returns:
+        Bản sao `scene_df` được bổ sung cột `role`.
     """
     out = scene_df.copy()
     out["role"] = "val"
@@ -100,9 +115,20 @@ def build_gt_tables(
     raw_objects: pd.DataFrame,
     gt_cfg: Dict[str, Any],
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Dict[str, Any]]:
-    """Compute CLASS_STAT, OBJECT_GT, GT_TAG and summary statistics.
+    """Sinh các bảng Ground Truth (`CLASS_STAT`, `OBJECT_GT`, `GT_TAG`) và thống kê EDA.
 
-    Thresholds (R1 class frequencies, R3 P95) are fit strictly on official train frames.
+    Mọi ngưỡng thống kê (tần suất lớp R1, phân vị P95 của R2 và R3) chỉ được tính trên
+    tập `train` chính thức để tránh rò thông tin từ `val`.
+
+    Args:
+        frame_meta: Bảng `FRAME_META` của toàn bộ keyframe.
+        split_assign: Bảng `SPLIT_ASSIGN` phân vai trò từng frame.
+        scene_desc_map: Ánh xạ `scene_token -> scene.description` (chỉ dùng cho R4).
+        raw_objects: Bảng annotation thô của toàn bộ keyframe.
+        gt_cfg: Cấu hình ngưỡng `ground_truth` từ `config.yaml`.
+
+    Returns:
+        Bộ 4 giá trị `(class_stat, object_gt, gt_tag, summary)`.
     """
     lt3d_few = set(gt_cfg.get("r1_lt3d_few_classes", []))
     r1_thr = float(gt_cfg.get("r1_freq_threshold", 0.0025))
@@ -263,7 +289,16 @@ def match_coda_annotations(
     coda_dir: Path,
     cam_sd_to_sample: Optional[Dict[str, str]] = None,
 ) -> pd.DataFrame:
-    """Match CODA Base (nuscenes_indices.json + corner_case.json) to nuScenes sample_token."""
+    """Ghép bộ chú thích CODA Base (`nuscenes_indices.json` + `corner_case.json`) về `sample_token`.
+
+    Args:
+        frame_meta: Bảng `FRAME_META` chứa `sample_token` và `cam_front_path`.
+        coda_dir: Thư mục chứa các tệp JSON chú thích của CODA.
+        cam_sd_to_sample: Ánh xạ tuỳ chọn từ `sample_data_token` của `CAM_FRONT` sang `sample_token`.
+
+    Returns:
+        Bảng `CODA_MATCH` gồm các frame khớp được với CODA cùng danh sách lớp corner case.
+    """
     cols = ["coda_image_id", "sample_token", "n_corner_objects", "corner_categories", "coda_weather", "coda_period"]
     if not coda_dir.exists():
         return pd.DataFrame(columns=cols)
@@ -354,7 +389,15 @@ def match_coda_annotations(
 
 
 def extract_from_nuscenes(nusc, version: str) -> Tuple[pd.DataFrame, pd.DataFrame, Dict[str, str], pd.DataFrame]:
-    """Read nuScenes tables via devkit and return (frame_meta, scene_df, scene_desc_map, raw_objects)."""
+    """Đọc metadata và nhãn 3D từ đối tượng `NuScenes` qua `nuscenes-devkit`.
+
+    Args:
+        nusc: Đối tượng `NuScenes` đã khởi tạo.
+        version: Phiên bản bộ dữ liệu (`v1.0-mini` hoặc `v1.0-trainval`).
+
+    Returns:
+        Bộ 4 giá trị `(frame_meta, scene_df, scene_desc_map, raw_objects)`.
+    """
     from nuscenes.utils.splits import create_splits_scenes
 
     splits = create_splits_scenes()
@@ -449,6 +492,18 @@ def run_g1(
     out_dir: Path,
     coda_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    """Chạy trọn vòng pipeline G1 và lưu toàn bộ bảng Parquet + danh sách token ra đĩa.
+
+    Args:
+        dataroot: Đường dẫn gốc chứa dữ liệu nuScenes.
+        version: Phiên bản nuScenes (`v1.0-mini` hoặc `v1.0-trainval`).
+        cfg: Từ điển cấu hình nạp từ `src/config.yaml`.
+        out_dir: Thư mục lưu các tệp `.parquet` và `tokens_<role>.json`.
+        coda_dir: Thư mục chứa tệp JSON CODA (tuỳ chọn).
+
+    Returns:
+        Từ điển `summary` tóm tắt thống kê EDA của G1.
+    """
     from nuscenes.nuscenes import NuScenes
 
     nusc = NuScenes(version=version, dataroot=str(dataroot), verbose=False)
@@ -501,6 +556,11 @@ def run_g1(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Điểm vào CLI chạy pipeline G1 từ dòng lệnh.
+
+    Args:
+        argv: Danh sách tham số dòng lệnh tuỳ chọn (mặc định đọc từ `sys.argv`).
+    """
     p = argparse.ArgumentParser(description="G1: Build FRAME_META, SPLIT_ASSIGN, GT_TAG, CODA_MATCH")
     p.add_argument("--config", required=True)
     p.add_argument("--dataroot", required=True)

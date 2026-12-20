@@ -67,9 +67,10 @@
 ---
 
 ## G5. Nối web demo & Bàn giao
-- [ ] Xuất `frames.json` (tập `pool` thật) và `eval_summary.json` (bảng tổng hợp Lớp B thật) từ Colab
-- [ ] Nối dữ liệu thật vào `web/demo.html` và điền số thật vào bảng kết quả trong `web/index.html`
-- [ ] Cập nhật `README.md` với hướng dẫn chạy lại từng notebook theo thứ tự
-- [ ] Rà soát toàn bộ tiêu chí nghiệm thu trong `02-brd.md` (mục 11)
-- [ ] Đẩy bản hoàn thiện lên GitHub và kiểm tra lại link GitHub Pages
+- [x] Viết script xuất `frames.json` thật từ kết quả Colab (`src/eval/export_web_data.py` + `tests/test_export_web_data.py`)
+- [x] Nâng cấp `web/demo.html` tự động nạp `./data/frames.json` & `./data/eval_summary.json` (và nút chọn tệp JSON trực tiếp từ máy)
+- [x] Chuẩn hoá 100% docstring tiếng Việt chuẩn Google-style (`Args`/`Returns`) cho toàn bộ `src/`
+- [x] Cập nhật `README.md` với hướng dẫn chạy lại từng notebook theo thứ tự G0 → G5
+- [ ] Sau khi chạy xong G4 trên `v1.0-trainval`: xuất `frames.json` & `eval_summary.json` thật đặt vào `web/data/` và điền số thật vào `web/index.html`
+- [ ] Rà soát toàn bộ tiêu chí nghiệm thu trong `02-brd.md` (mục 11) & kiểm tra lại link GitHub Pages
 - **Gate G5:** Reproducible từ README, số liệu trên web khớp hoàn toàn báo cáo.

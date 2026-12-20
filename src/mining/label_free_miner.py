@@ -1,8 +1,8 @@
-"""G3 Label-Free Miner: Extract FRAME_SIGNAL, compute rarity scores, and rank with diversity.
+"""G3 — Miner không nhìn nhãn: trích `FRAME_SIGNAL`, chấm điểm hiếm và xếp hạng đa dạng.
 
-STRICT ANTI-CIRCULARITY GUARANTEE (BR-04):
-This module ONLY reads sensor/time metadata (FRAME_META), model predictions (PREDICTION),
-and point-cloud statistics (pc_stats). It NEVER reads ground truth, labels, or descriptions.
+Cam kết chống vòng lặp (BR-04):
+Module này CHỈ đọc metadata cảm biến/thời gian (`FRAME_META`), dự đoán của mô hình base
+(`PREDICTION`) và thống kê point cloud (`pc_stats`). Tuyệt đối không đọc đáp án hay mô tả cảnh.
 """
 from __future__ import annotations
 
@@ -19,7 +19,21 @@ def build_frame_signals(
     miner_cfg: Dict[str, Any],
     model_run_id: str = "model_A",
 ) -> pd.DataFrame:
-    """Aggregate box-level predictions + point cloud stats into per-frame FRAME_SIGNAL."""
+    """Tổng hợp dự đoán mức box và thống kê point cloud thành bảng tín hiệu mức frame (`FRAME_SIGNAL`).
+
+    Áp dụng quy tắc Day 19: dùng phép gộp `Max` cho độ bất định của frame thay vì `Sum`
+    để ưu tiên frame chứa vật thể bất thường thay vì chỉ thiên về cảnh đông xe.
+
+    Args:
+        frame_meta: Bảng metadata mức frame (`sample_token`, `local_hour`, ...).
+        predictions: Bảng dự đoán sau NMS của mô hình base A (`score >= 0.10`).
+        pc_stats: Bảng thống kê point cloud (`near_noise_ratio`, `n_unmatched_clusters`).
+        miner_cfg: Phần cấu hình `miner` trong `config.yaml`.
+        model_run_id: Mã định danh lượt huấn luyện mô hình base A.
+
+    Returns:
+        Bảng `FRAME_SIGNAL` (1 dòng cho mỗi `sample_token`).
+    """
     unc_lo, unc_hi = miner_cfg.get("uncertain_score_range", [0.20, 0.50])
     unc_mid = 0.5 * (float(unc_lo) + float(unc_hi))
     unc_half = max(1e-6, 0.5 * (float(unc_hi) - float(unc_lo)))
@@ -92,7 +106,19 @@ def score_signals(
     ref_signals: Optional[pd.DataFrame] = None,
     miner_run_id: str = "miner_lf_v1",
 ) -> pd.DataFrame:
-    """Compute normalized intensities s_r1..s_r4 and combined rarity_score (strictly label-free)."""
+    """Tính cường độ chuẩn hoá `s_r1..s_r4` ∈ [0, 1] và điểm hiếm tổng hợp `rarity_score`.
+
+    Args:
+        frame_signals: Bảng `FRAME_SIGNAL` cần chấm điểm.
+        miner_cfg: Phần cấu hình `miner` trong `config.yaml`.
+        weights: Bộ trọng số `{R1, R2, R3, R4}` (mặc định lấy từ `miner_cfg`).
+        beta: Hệ số thưởng khi frame kích hoạt đồng thời nhiều loại tín hiệu.
+        ref_signals: Bảng tín hiệu tham chiếu (vd tập `calib`) dùng tính các phân vị chuẩn hoá.
+        miner_run_id: Mã định danh lượt chạy miner.
+
+    Returns:
+        Bảng điểm gồm `s_r1..s_r4`, `n_active` và `rarity_score` cho từng frame.
+    """
     w = weights if weights is not None else miner_cfg["weights"]
     b_val = float(beta if beta is not None else miner_cfg.get("multi_tag_bonus_beta", 0.3))
     night_hours = set(int(h) for h in miner_cfg.get("night_local_hours", [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5]))
@@ -154,11 +180,21 @@ def rank_with_diversity(
     min_time_gap_sec: float = 3.0,
     top_k: Optional[int] = None,
 ) -> pd.DataFrame:
-    """Rank frames descending by rarity_score with scene diversity penalty AND min time gap (Day 19).
+    """Xếp hạng frame giảm dần theo `rarity_score`, kết hợp phạt trùng `scene` và giãn thời gian.
 
-    Two selected frames from the same scene must be separated by at least `min_time_gap_sec`
-    in the primary diverse pass; any deferred frames are appended by raw score afterward so
-    every frame receives a valid rank while Top-K / Top-M strictly respects diversity.
+    Áp dụng tiêu chí đa dạng (Day 19): hai frame được chọn trong cùng một `scene` ở lượt
+    chọn chính phải cách nhau ít nhất `min_time_gap_sec` giây để tránh chọn lặp cùng một
+    đoạn đường. Các frame bị hoãn sẽ xếp nối tiếp theo điểm gốc nếu yêu cầu xếp hạng toàn bộ.
+
+    Args:
+        scored_df: Bảng đã có cột `sample_token` và `rarity_score`.
+        frame_meta: Bảng chứa `sample_token`, `scene_token`, `timestamp`.
+        scene_penalty: Hệ số nhân phạt điểm khi cùng một `scene` đã có frame được chọn.
+        min_time_gap_sec: Khoảng cách thời gian tối thiểu (giây) giữa 2 frame cùng `scene`.
+        top_k: Nếu đặt số nguyên, chỉ trả về Top-K frame đầu.
+
+    Returns:
+        Bảng đã sắp xếp và gắn cột thứ hạng `rank` bắt đầu từ 1.
     """
     merged = scored_df.merge(
         frame_meta[["sample_token", "scene_token", "timestamp"]], on="sample_token", how="left"

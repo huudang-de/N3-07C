@@ -72,7 +72,8 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
 </head>
 <body>
 <header>
-  <div class="brand"><a href="index.html">◆ RareFrame Miner</a><small>N3-07C · Demo v2 (Ground truth + Thực nghiệm huấn luyện)</small></div>
+  <div class="brand"><a href="index.html">◆ RareFrame Miner</a><small id="modeTag">N3-07C · Demo v2 (mô phỏng · sẵn sàng nạp JSON Colab)</small></div>
+  <label class="btn" style="padding:5px 10px;font-size:12px;cursor:pointer">📂 Nạp JSON Colab<input type="file" id="jsonFile" accept=".json" multiple hidden></label>
   <nav class="tabs">
     <button data-tab="explore" class="on">1. Khám phá (GT vs Miner)</button>
     <button data-tab="audit">2. Duyệt mẫu (đo t_review)</button>
@@ -605,6 +606,46 @@ $('exportCsv').onclick=()=>{
 };
 
 /* ===================== 7. TAB 4: THỰC NGHIỆM LỚP B ===================== */
+let REAL_EXP_B=null, REAL_MINING_METRICS=null, REAL_MODE=false;
+
+function applyRealFramesJson(data){
+  if(!data||!Array.isArray(data.frames)||!data.frames.length)return;
+  REAL_MODE=true;
+  FRAMES.length=0;
+  data.frames.forEach((it,idx)=>{
+    const sig=it.sig||{};
+    FRAMES.push({
+      token:it.token, scene:it.scene||'scene', loc:it.loc||'', desc:Object.values(it.gt||{}).join('; ')||'—',
+      localHour:it.localHour??12, nearNoise:it.nearNoise??0, ts:idx*500,
+      gtObjs:[], preds:it.preds||[], unmatched:0, isCoda:!!it.isCoda, seed:idx+1,
+      gt:it.gt||{}, isRareGT:!!it.isRareGT, sig, nSig:Object.keys(sig).length,
+      score:+(it.score||0), rank:+(it.rank||idx+1), nGtObjects:+(it.nGtObjects||0)
+    });
+  });
+  RANKED=[...FRAMES].sort((a,b)=>a.rank-b.rank);
+  BASELINE=shuffle(FRAMES,99);
+  if(Array.isArray(data.mining_metrics)&&data.mining_metrics.length) REAL_MINING_METRICS=data.mining_metrics;
+  $('modeTag').textContent=`N3-07C · Dữ liệu thật nuScenes (${data.n_exported}/${data.n_pool_total||data.n_exported} pool)`;
+  renderStats(); renderTable(); showDetail(RANKED[0].token); renderMetricsA();
+}
+
+function applyRealEvalSummary(data){
+  if(!data||!Array.isArray(data.rows)||!data.rows.length)return;
+  REAL_EXP_B=data;
+  $('mockExp').checked=false;
+  renderExpB();
+}
+
+$('jsonFile').addEventListener('change',async e=>{
+  for(const file of e.target.files){
+    try{
+      const obj=JSON.parse(await file.text());
+      if(obj.frames) applyRealFramesJson(obj);
+      else if(obj.rows) applyRealEvalSummary(obj);
+    }catch(err){alert('Không đọc được JSON: '+file.name)}
+  }
+});
+
 const MOCK_B=[
   {br:'A · Base',n:'4.000 ngẫu nhiên',mAP:'24.2 ± 0.4',NDS:'34.8 ± 0.5',rare:'12.1 ± 0.6',far:'8.4 ± 0.5',rn:'17.9 ± 0.7',v:[24.2,12.1,8.4,17.9]},
   {br:'A+ · Base mở rộng',n:'6.000 ngẫu nhiên (baseline)',mAP:'27.6 ± 0.5',NDS:'37.9 ± 0.4',rare:'15.4 ± 0.6',far:'10.2 ± 0.4',rn:'20.6 ± 0.6',v:[27.6,15.4,10.2,20.6]},
@@ -619,6 +660,16 @@ const EMPTY_B=[
 ];
 
 function renderExpB(){
+  if(REAL_EXP_B && !$('mockExp').checked){
+    $('expBanner').innerHTML=`<div class="card" style="margin-bottom:14px;border-color:var(--ok)"><b>DỮ LIỆU THẬT TỪ GOOGLE COLAB</b> · Phiên bản: <code>${REAL_EXP_B.version}</code> · Baseline công bằng: <code>${REAL_EXP_B.baseline_branch}</code>.</div>`;
+    const fmt=(m,s)=>m==null?'—':`${(m*100).toFixed(2)} ± ${(s*100).toFixed(2)}`;
+    $('expContent').innerHTML=`<div class="card"><h3>Bảng tổng hợp Lớp B (${REAL_EXP_B.version} · % AP/mAP/NDS · mean ± std)</h3>
+      <div style="overflow:auto"><table><thead><tr><th>Chỉ số / Lát cắt</th><th>Nhánh</th><th>Seeds</th><th>AP / mAP (%)</th><th>NDS (%)</th><th>Δ vs A+ (%)</th><th>BR-06 (Δ &gt; std)</th></tr></thead>
+      <tbody>${REAL_EXP_B.rows.map(r=>`<tr><td>${r.metric}</td><td><b>${r.branch}</b></td><td>${r.n_seeds}</td><td>${fmt(r.ap_mean,r.ap_std)}</td><td>${fmt(r.nds_mean,r.nds_std)}</td>
+      <td>${r.delta_ap_vs_A_plus==null?'—':(r.delta_ap_vs_A_plus>=0?'+':'')+(r.delta_ap_vs_A_plus*100).toFixed(2)}</td>
+      <td>${r.branch==='A_plus'?'<span class="muted">baseline</span>':r.significant_gain_BR06?'<span class="badge hit">Đạt (Δ &gt; std)</span>':'<span class="badge fn">Chưa vượt std</span>'}</td></tr>`).join('')}</tbody></table></div></div>`;
+    return;
+  }
   const mock=$('mockExp').checked;
   const rows=mock?MOCK_B:EMPTY_B;
   $('expBanner').innerHTML=mock
@@ -674,6 +725,9 @@ renderTable();
 showDetail(RANKED[0].token);
 renderMetricsA();
 renderExpB();
+// Tự động nạp dữ liệu thật nếu đã đặt vào web/data/ (khi chạy qua GitHub Pages hoặc HTTP server)
+fetch('./data/frames.json').then(r=>r.ok?r.json():null).then(d=>{if(d)applyRealFramesJson(d)}).catch(()=>{});
+fetch('./data/eval_summary.json').then(r=>r.ok?r.json():null).then(d=>{if(d)applyRealEvalSummary(d)}).catch(()=>{});
 </script>
 </body>
 </html>

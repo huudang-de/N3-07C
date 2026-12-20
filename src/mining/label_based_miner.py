@@ -1,4 +1,4 @@
-"""Label-based miner (uses GT_TAG) strictly for selecting Branch B training frames."""
+"""Miner theo nhãn (đọc `GT_TAG`), tách riêng để chọn tập huấn luyện cho Nhánh B ở G4."""
 from __future__ import annotations
 
 from typing import Dict, List, Optional
@@ -25,7 +25,21 @@ def score_and_rank_from_gt(
     miner_run_id: str = "miner_label_based_v1",
     top_k: Optional[int] = None,
 ) -> pd.DataFrame:
-    """Score frames directly from GT_TAG and rank with identical diversity rules as Branch C."""
+    """Chấm điểm trực tiếp từ `GT_TAG` và xếp hạng đa dạng giống hệt Nhánh C để chọn dữ liệu Nhánh B.
+
+    Args:
+        frame_meta: Bảng `FRAME_META` của tập `pool`.
+        gt_tag: Bảng `GT_TAG` chứa các tag R1–R4 và `strength`.
+        weights: Bộ trọng số `{R1, R2, R3, R4}`.
+        beta: Hệ số thưởng khi frame mang nhiều tag cùng lúc.
+        scene_penalty: Hệ số phạt trùng `scene`.
+        min_time_gap_sec: Khoảng giãn thời gian tối thiểu (giây) giữa 2 frame cùng `scene`.
+        miner_run_id: Mã định danh lượt chạy miner theo nhãn.
+        top_k: Nếu đặt, chỉ lấy Top-K frame đầu.
+
+    Returns:
+        Bảng điểm và thứ hạng `rank` của các frame theo nhãn GT.
+    """
     tag_map: Dict[str, Dict[str, float]] = {}
     if len(gt_tag) > 0:
         for r in gt_tag.itertuples(index=False):

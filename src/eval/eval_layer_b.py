@@ -1,10 +1,10 @@
-"""G4 Layer B Evaluation: Official nuScenes DetectionEval + distance/condition slices + 3-seed aggregation.
+"""G4 — Đánh giá Lớp B: bộ chấm chính thức nuScenes `DetectionEval`, AP theo lát cắt và tổng hợp 3 seed.
 
-Implements:
-- Official nuScenes mAP, NDS, per-class AP via nuscenes.eval.detection.evaluate.DetectionEval.
-- Slice-level nuScenes center-distance AP (thresholds 0.5, 1.0, 2.0, 4.0 m) across:
-  all, dist_0_20, dist_20_40, dist_40_plus, rain, night, crowded.
-- Multi-seed mean +- std aggregation and BR-06 significance check (delta > std vs A_plus).
+Chức năng chính:
+- Xuất tệp nộp định dạng nuScenes và chạy `DetectionEval` tính `mAP`, `NDS`, AP 10 lớp và 5 lớp ít.
+- Tính AP theo khoảng cách tâm BEV (4 ngưỡng chuẩn nuScenes `0.5, 1.0, 2.0, 4.0 m`) cho các lát cắt
+  `all`, `dist_0_20`, `dist_20_40`, `dist_40_plus`, `rain`, `night`, `rain_or_night`, `crowded`.
+- Tổng hợp `mean ± std` qua nhiều seed và kiểm định quy tắc BR-06 (`Δ > std` so với `A_plus`).
 """
 from __future__ import annotations
 
@@ -92,10 +92,18 @@ def compute_sliced_bev_ap(
         ("dist_40_plus", 40.0, 200.0),
     ),
 ) -> pd.DataFrame:
-    """Compute nuScenes center-distance AP across frame-condition slices and distance slices.
+    """Tính AP khoảng cách tâm BEV chuẩn nuScenes trên các lát cắt điều kiện và khoảng cách.
 
-    gt_records columns: [sample_token, class_name, x, y, distance_m]
-    pred_records columns: [sample_token, class_name, score, x, y, distance_m]
+    Args:
+        gt_records: Bảng hộp nhãn trên tập `val` gồm cột `sample_token`, `class_name`, `x`, `y`, `distance_m`.
+        pred_records: Bảng hộp dự đoán trên `val` gồm cột `sample_token`, `class_name`, `score`, `x`, `y`, `distance_m`.
+        slice_tokens: Từ điển ánh xạ tên lát cắt điều kiện (`all`, `rain`, `night`, `crowded`) sang tập `sample_token`.
+        classes: Danh sách lớp cần tính AP.
+        rare_classes: Nhóm 5 lớp ít trong 10 lớp chuẩn để tính trung bình `RARE_5`.
+        distance_slices: Các dải khoảng cách `(tên_lát_cắt, d_min, d_max)`.
+
+    Returns:
+        Bảng gồm 3 cột `slice`, `class_name`, `ap`.
     """
     rows: List[Dict[str, Any]] = []
 
@@ -164,7 +172,27 @@ def evaluate_checkpoint_on_val(
     num_workers: int = 2,
     run_official_eval: bool = True,
 ) -> pd.DataFrame:
-    """Evaluate a trained PointPillarsCenterNet checkpoint on val (official nuScenes + slices)."""
+    """Đánh giá một checkpoint `PointPillarsCenterNet` trên tập `val` chính thức và các lát cắt.
+
+    Args:
+        nusc: Đối tượng `NuScenes` đã nạp.
+        dataroot: Thư mục gốc dữ liệu nuScenes.
+        version: Phiên bản nuScenes (`v1.0-mini` hoặc `v1.0-trainval`).
+        val_tokens: Danh sách `sample_token` của tập `val`.
+        gt_tag: Bảng `GT_TAG` dùng phân nhóm điều kiện `rain`, `night`, `crowded` trên `val`.
+        ckpt_path: Đường dẫn tệp trọng số `.pth`.
+        model_run_id: Mã định danh lượt chạy.
+        branch: Tên nhánh thực nghiệm (`A`, `A_plus`, `B`, `C`).
+        seed: Hạt giống ngẫu nhiên của lượt chạy.
+        out_dir: Thư mục lưu `nuscenes_val_submission.json` và `eval_result.parquet`.
+        score_thr: Ngưỡng điểm tối thiểu khi giải mã dự đoán để chấm AP.
+        batch_size: Kích thước lô suy luận.
+        num_workers: Số luồng đọc dữ liệu.
+        run_official_eval: Bật/tắt bộ chấm chính thức `DetectionEval` của `nuscenes-devkit`.
+
+    Returns:
+        Bảng `EVAL_RESULT` chứa `ap`, `map`, `nds` theo từng lát cắt và lớp.
+    """
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp = device.type == "cuda"
 
@@ -310,7 +338,15 @@ def aggregate_3seed_results(
     eval_df: pd.DataFrame,
     baseline_branch: str = "A_plus",
 ) -> pd.DataFrame:
-    """Aggregate EVAL_RESULT across seeds (mean +- std) and test BR-06 significance (delta > std)."""
+    """Tổng hợp bảng `EVAL_RESULT` qua nhiều seed (`mean ± std`) và kiểm định quy tắc BR-06.
+
+    Args:
+        eval_df: Bảng gộp `eval_result.parquet` của tất cả các nhánh và seed.
+        baseline_branch: Tên nhánh baseline công bằng để so chênh lệch (mặc định `A_plus`).
+
+    Returns:
+        Bảng tổng hợp chứa `ap_mean`, `ap_std`, `nds_mean`, `delta_ap_vs_base` và cờ `significant_ap_gain`.
+    """
     grp = (
         eval_df.groupby(["branch", "slice", "class_name"], as_index=False)
         .agg(

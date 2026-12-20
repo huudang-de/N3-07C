@@ -1,4 +1,4 @@
-"""nuScenes 1-sweep LiDAR Dataset & official-format prediction utilities."""
+"""Bộ nạp dữ liệu LiDAR 1-sweep cho nuScenes và tiện ích chuyển đổi dự đoán sang hệ global."""
 from __future__ import annotations
 
 import math
@@ -34,7 +34,14 @@ NUSCENES_DETECTION_MAP: Dict[str, str] = {
 
 
 def load_lidar_bin(path: Path) -> np.ndarray:
-    """Load nuScenes .pcd.bin (float32, 5 cols: x, y, z, intensity, ring) -> (N, 4)."""
+    """Đọc tệp `.pcd.bin` của nuScenes (5 cột float32) và chuẩn hoá cường độ phản xạ về `[0, 1]`.
+
+    Args:
+        path: Đường dẫn tới tệp `LIDAR_TOP/*.pcd.bin`.
+
+    Returns:
+        Mảng NumPy `float32` kích thước `(N, 4)` gồm `(x, y, z, intensity_norm)`.
+    """
     pts = np.fromfile(str(path), dtype=np.float32).reshape(-1, 5)
     out = pts[:, :4].copy()
     out[:, 3] = out[:, 3] / 255.0  # normalize intensity to [0, 1]
@@ -42,7 +49,15 @@ def load_lidar_bin(path: Path) -> np.ndarray:
 
 
 def count_points_in_boxes_bev(points_xy: np.ndarray, boxes: np.ndarray) -> np.ndarray:
-    """Fast oriented 2D BEV point count inside each box [x, y, z, w, l, h, yaw]."""
+    """Đếm nhanh số điểm LiDAR rơi vào trong hình chiếu BEV xoay của từng hộp 3D.
+
+    Args:
+        points_xy: Mảng toạ độ `(N, 2)` của đám mây điểm trên mặt phẳng BEV.
+        boxes: Mảng hộp 3D `(M, 7)` dạng `[x, y, z, w, l, h, yaw]` trong hệ LiDAR.
+
+    Returns:
+        Mảng số nguyên `(M,)` là số điểm LiDAR nằm trong từng hộp.
+    """
     if boxes.shape[0] == 0 or points_xy.shape[0] == 0:
         return np.zeros((boxes.shape[0],), dtype=np.int32)
     counts = np.zeros((boxes.shape[0],), dtype=np.int32)
@@ -58,7 +73,7 @@ def count_points_in_boxes_bev(points_xy: np.ndarray, boxes: np.ndarray) -> np.nd
 
 
 class NuScenesLidarDataset(Dataset):
-    """1-sweep keyframe LiDAR dataset for nuScenes (supports explicit token subsets)."""
+    """Dataset PyTorch đọc LiDAR keyframe (1 sweep) của nuScenes theo danh sách `sample_tokens` chỉ định."""
 
     def __init__(
         self,
@@ -67,6 +82,14 @@ class NuScenesLidarDataset(Dataset):
         sample_tokens: Optional[Sequence[str]] = None,
         augment: bool = False,
     ) -> None:
+        """Khởi tạo dataset cho một tập con frame cụ thể (vd nhánh A, A+, B, C hoặc val).
+
+        Args:
+            nusc: Đối tượng `NuScenes` đã nạp.
+            dataroot: Thư mục gốc chứa dữ liệu nuScenes.
+            sample_tokens: Danh sách `sample_token` cần đọc (nếu `None` sẽ đọc toàn bộ).
+            augment: Bật/tắt tăng cường dữ liệu LiDAR (lật X/Y, xoay, co giãn).
+        """
         self.nusc = nusc
         self.dataroot = Path(dataroot)
         self.augment = augment
@@ -75,6 +98,7 @@ class NuScenesLidarDataset(Dataset):
         )
 
     def __len__(self) -> int:
+        """Trả về tổng số keyframe trong tập con."""
         return len(self.tokens)
 
     def _get_lidar_boxes(self, sample_token: str) -> Tuple[Path, np.ndarray, np.ndarray]:
@@ -146,6 +170,14 @@ class NuScenesLidarDataset(Dataset):
         return pts, boxes
 
     def __getitem__(self, idx: int) -> Dict[str, object]:
+        """Đọc đám mây điểm LiDAR và hộp nhãn 3D hệ LiDAR của keyframe thứ `idx`.
+
+        Args:
+            idx: Chỉ số phần tử trong `self.tokens`.
+
+        Returns:
+            Từ điển chứa `token`, `points`, `gt_boxes` và `gt_labels`.
+        """
         token = self.tokens[idx]
         lidar_path, boxes, labels = self._get_lidar_boxes(token)
         pts = load_lidar_bin(lidar_path)
@@ -160,6 +192,14 @@ class NuScenesLidarDataset(Dataset):
 
 
 def collate_lidar_batch(batch: List[Dict[str, object]]) -> Dict[str, object]:
+    """Gom các mẫu đám mây điểm có số điểm khác nhau thành một lô dạng danh sách tensor.
+
+    Args:
+        batch: Danh sách từ điển mẫu trả về bởi `NuScenesLidarDataset.__getitem__`.
+
+    Returns:
+        Từ điển lô gồm danh sách `tokens`, `points`, `gt_boxes`, `gt_labels`.
+    """
     return {
         "tokens": [b["token"] for b in batch],
         "points": [b["points"] for b in batch],
@@ -175,7 +215,18 @@ def lidar_preds_to_nuscenes_global(
     scores: np.ndarray,
     labels: np.ndarray,
 ) -> List[Dict[str, object]]:
-    """Convert LiDAR-frame predictions to official nuScenes submission dict entries."""
+    """Chuyển hộp dự đoán từ hệ toạ độ LiDAR về hệ toạ độ global theo đúng định dạng nộp nuScenes.
+
+    Args:
+        nusc: Đối tượng `NuScenes` chứa thông tin hiệu chuẩn và `ego_pose`.
+        sample_token: Mã định danh keyframe.
+        boxes: Mảng hộp dự đoán `(K, 7)` trong hệ LiDAR.
+        scores: Mảng độ tin cậy `(K,)`.
+        labels: Mảng chỉ số lớp `(K,)`.
+
+    Returns:
+        Danh sách bản ghi JSON chuẩn đầu vào cho `DetectionEval`.
+    """
     from pyquaternion import Quaternion
 
     sample = nusc.get("sample", sample_token)

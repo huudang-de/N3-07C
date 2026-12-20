@@ -1,7 +1,7 @@
-"""G2 Inference: Run PointPillarsCenterNet on sample_tokens and export PREDICTION + point-cloud stats.
+"""G2 — Suy luận không nhìn nhãn: chạy `PointPillarsCenterNet` và xuất `PREDICTION` + `pc_stats`.
 
-Strictly label-free: reads ONLY frame_meta.parquet + .pcd.bin point clouds (never annotations or descriptions).
-Saves boxes after circle NMS with score >= 0.10 so uncertain predictions (0.20-0.50) remain available for R1'.
+Tuyệt đối chỉ đọc `frame_meta.parquet` và tệp đám mây điểm `.pcd.bin`. Lưu các hộp sau
+circle NMS với `score >= 0.10` để giữ lại các hộp bất định (`0.20–0.50`) cho tín hiệu R1′.
 """
 from __future__ import annotations
 
@@ -28,7 +28,18 @@ def compute_pc_frame_stats(
     near_radius_m: float = 3.0,
     crowd_score_min: float = 0.30,
 ) -> Dict[str, Any]:
-    """Compute label-free point cloud stats: rain near-noise ratio & unmatched above-ground clusters."""
+    """Tính thống kê đám mây điểm không nhìn nhãn: tỉ lệ nhiễu gần (mưa) và số cụm điểm lạ.
+
+    Args:
+        pts: Đám mây điểm LiDAR `(N, 4)` của một keyframe.
+        pred_boxes: Các hộp 3D dự đoán `(K, 7)` trong hệ LiDAR.
+        pred_scores: Độ tin cậy tương ứng `(K,)`.
+        near_radius_m: Bán kính quanh cảm biến (mét) để đo tỉ lệ nhiễu phản xạ do mưa.
+        crowd_score_min: Ngưỡng tự tin xác định các hộp đã che phủ vật thể quen thuộc.
+
+    Returns:
+        Từ điển gồm `n_total_pts`, `near_noise_ratio` và `n_unmatched_clusters`.
+    """
     n_total = int(pts.shape[0])
     if n_total == 0:
         return {"n_total_pts": 0, "near_noise_ratio": 0.0, "n_unmatched_clusters": 0}
@@ -80,16 +91,24 @@ def compute_pc_frame_stats(
 
 
 class _LidarMetaOnlyDataset(Dataset):
-    """Label-free inference dataset reading ONLY frame_meta paths and .pcd.bin files."""
+    """Dataset suy luận chỉ đọc đường dẫn `.pcd.bin` từ `FRAME_META`."""
 
     def __init__(self, frame_meta: pd.DataFrame, dataroot: Path) -> None:
+        """Khởi tạo dataset suy luận từ bảng `FRAME_META`.
+
+        Args:
+            frame_meta: Bảng chứa `sample_token` và `lidar_path`.
+            dataroot: Thư mục gốc chứa dữ liệu nuScenes.
+        """
         self.tokens = frame_meta["sample_token"].tolist()
         self.paths = [dataroot / p for p in frame_meta["lidar_path"].tolist()]
 
     def __len__(self) -> int:
+        """Trả về số lượng frame cần suy luận."""
         return len(self.tokens)
 
     def __getitem__(self, idx: int) -> Tuple[str, np.ndarray]:
+        """Đọc cặp `(sample_token, points_np)` tại chỉ số `idx`."""
         return self.tokens[idx], load_lidar_bin(self.paths[idx])
 
 
@@ -110,7 +129,23 @@ def run_inference(
     near_radius_m: float = 3.0,
     crowd_score_min: float = 0.30,
 ) -> Dict[str, Any]:
-    """Run model inference on frame_meta and save predictions.parquet + pc_stats.parquet."""
+    """Chạy suy luận mô hình base A trên `frame_meta`, lưu `predictions.parquet` và `pc_stats.parquet`.
+
+    Args:
+        ckpt_path: Đường dẫn checkpoint `.pth` của mô hình base A.
+        frame_meta: Bảng `FRAME_META` của tập cần suy luận (vd `calib + pool`).
+        dataroot: Thư mục gốc chứa tệp LiDAR `.pcd.bin`.
+        model_run_id: Mã định danh lượt chạy mô hình.
+        out_dir: Thư mục lưu `predictions.parquet`, `pc_stats.parquet` và `infer_meta.json`.
+        score_thr: Ngưỡng lưu dự đoán sau NMS (mặc định `0.10`).
+        batch_size: Kích thước lô suy luận.
+        num_workers: Số luồng đọc dữ liệu.
+        near_radius_m: Bán kính đo nhiễu gần cho tín hiệu mưa.
+        crowd_score_min: Ngưỡng độ tin cậy khi tách cụm điểm lạ.
+
+    Returns:
+        Từ điển metadata lượt suy luận gồm số frame, số box dự đoán và thời gian chạy (giây).
+    """
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     use_amp = device.type == "cuda"
 
@@ -194,6 +229,11 @@ def run_inference(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Điểm vào CLI chạy suy luận không nhìn nhãn từ dòng lệnh.
+
+    Args:
+        argv: Danh sách tham số dòng lệnh tuỳ chọn (mặc định đọc từ `sys.argv`).
+    """
     p = argparse.ArgumentParser(description="G2: Run label-free inference on nuScenes keyframes")
     p.add_argument("--ckpt", required=True)
     p.add_argument("--frame_meta", required=True)

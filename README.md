@@ -37,6 +37,15 @@ N3-07C/
 4. [Mô hình dữ liệu](Tài%20liệu%20phân%20tích%20và%20thiết%20kế/04-mo-hinh-du-lieu.md) — sơ đồ bảng 4 lớp và cấu trúc lưu trữ trên Drive.
 5. [Phác thảo Landing page & Web demo](Tài%20liệu%20phân%20tích%20và%20thiết%20kế/05-phac-thao-landing-web-demo.md) — wireframe và cách nối dữ liệu thật từ Colab.
 
+## Hướng dẫn chạy lại trên Google Colab (G0 → G5)
+
+1. **Tải dữ liệu vào Drive (CPU):** [G0_download_data.ipynb](https://colab.research.google.com/github/huudang-de/N3-07C/blob/main/src/data/G0_download_data.ipynb) — tải `v1.0-mini`, `v1.0-trainval` (chỉ rút `samples/LIDAR_TOP` + metadata) và đặt 2 tệp JSON CODA vào `coda/`.
+2. **Kiểm tra môi trường GPU (Gate G0):** [G0_colab_setup.ipynb](https://colab.research.google.com/github/huudang-de/N3-07C/blob/main/src/training/G0_colab_setup.ipynb) — train & resume thử Pure-PyTorch `PointPillarsCenterNet` trên `v1.0-mini`.
+3. **Chia `scene` & sinh Ground Truth (G1, CPU):** [G1_build_gt_and_splits.ipynb](https://colab.research.google.com/github/huudang-de/N3-07C/blob/main/src/data/G1_build_gt_and_splits.ipynb) — sinh `frame_meta`, `split_assign`, `gt_tag`, `coda_match` (0 trùng `scene`).
+4. **Train Base A, Miner không nhìn nhãn & Đánh giá Lớp A (G2+G3, GPU):** [G2_G3_trainA_mine_evalA.ipynb](https://colab.research.google.com/github/huudang-de/N3-07C/blob/main/src/mining/G2_G3_trainA_mine_evalA.ipynb).
+5. **Thực nghiệm Lớp B — 4 nhánh × 3 seed (G4, GPU):** [G4_layerB_experiments.ipynb](https://colab.research.google.com/github/huudang-de/N3-07C/blob/main/src/training/G4_layerB_experiments.ipynb) — tự động resume, chấm chính thức `DetectionEval` + lát cắt, xuất `eval_summary.json`.
+6. **Nối dữ liệu thật vào Web Demo (G5):** chạy `python -m src.eval.export_web_data ...` xuất `frames.json`, đặt `frames.json` và `eval_summary.json` vào `web/data/` (hoặc bấm nút **📂 Nạp JSON Colab** trên [web/demo.html](web/demo.html)).
+
 ## Xem web demo
 
 - Landing page: https://huudang-de.github.io/N3-07C/web/index.html

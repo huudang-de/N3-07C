@@ -1,4 +1,4 @@
-"""Clean pure-PyTorch trainer for PointPillarsCenterNet with per-epoch Drive checkpoints."""
+"""Bộ huấn luyện thuần PyTorch cho `PointPillarsCenterNet`, tự động lưu checkpoint mỗi epoch lên Drive."""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +17,11 @@ from src.training.pointpillars import PointPillarsCenterNet
 
 
 def set_seed(seed: int) -> None:
+    """Cố định hạt giống ngẫu nhiên cho Python, NumPy và PyTorch (CPU/CUDA) để tái lập thực nghiệm.
+
+    Args:
+        seed: Giá trị hạt giống số nguyên.
+    """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -33,6 +38,17 @@ def save_checkpoint(
     scaler,
     meta: Dict[str, object],
 ) -> None:
+    """Lưu trạng thái mô hình, bộ tối ưu, lịch học và AMP scaler ra tệp `.pth`.
+
+    Args:
+        path: Đường dẫn tệp checkpoint đầu ra.
+        epoch: Số thứ tự epoch vừa hoàn tất.
+        model: Mô hình PyTorch đang huấn luyện.
+        optimizer: Bộ tối ưu AdamW.
+        scheduler: Bộ điều chỉnh tốc độ học OneCycleLR.
+        scaler: Bộ tỷ lệ gradient AMP (`GradScaler`).
+        meta: Từ điển metadata của lượt chạy (`MODEL_RUN`).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
@@ -60,7 +76,24 @@ def train_model(
     resume_ckpt: Optional[str | Path] = None,
     meta: Optional[Dict[str, object]] = None,
 ) -> Dict[str, object]:
-    """Train PointPillarsCenterNet and save checkpoint_epoch_{e}.pth after every epoch."""
+    """Huấn luyện `PointPillarsCenterNet`, ghi log CSV và lưu `checkpoint_epoch_{e}.pth` sau mỗi epoch.
+
+    Args:
+        dataset: Dataset huấn luyện trả về `points`, `gt_boxes`, `gt_labels`.
+        collate_fn: Hàm gom lô đám mây điểm.
+        run_dir: Thư mục lưu checkpoint, `train_log.csv` và `run_meta.json`.
+        epochs: Tổng số epoch mục tiêu.
+        batch_size: Kích thước mỗi lô.
+        lr: Tốc độ học cực đại của OneCycleLR.
+        weight_decay: Hệ số suy giảm trọng số cho AdamW.
+        seed: Hạt giống ngẫu nhiên.
+        num_workers: Số luồng đọc dữ liệu song song.
+        resume_ckpt: Đường dẫn checkpoint cần tiếp tục huấn luyện (nếu Colab bị ngắt).
+        meta: Metadata bổ sung ghi vào `run_meta.json` (nhánh, dataset, giấy phép).
+
+    Returns:
+        Từ điển chứa `run_dir`, lịch sử loss `history` và đường dẫn checkpoint cuối `last_ckpt`.
+    """
     set_seed(seed)
     run_path = Path(run_dir)
     ckpt_dir = run_path / "ckpt"
@@ -182,6 +215,11 @@ def train_model(
 
 
 def main(argv: Optional[Sequence[str]] = None) -> None:
+    """Điểm vào CLI huấn luyện `PointPillarsCenterNet` trên nuScenes từ dòng lệnh.
+
+    Args:
+        argv: Danh sách tham số dòng lệnh tuỳ chọn (mặc định đọc từ `sys.argv`).
+    """
     p = argparse.ArgumentParser(description="Train Pure-PyTorch PointPillarsCenterNet on nuScenes")
     p.add_argument("--dataroot", required=True)
     p.add_argument("--version", default="v1.0-mini")
