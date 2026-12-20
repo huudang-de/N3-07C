@@ -244,9 +244,9 @@ erDiagram
 
 | Bảng | Ghi chú |
 |---|---|
-| MODEL_RUN.branch | `A`, `A+`, `B`, `C`, `D` |
+| MODEL_RUN.branch | `A`, `A+`, `B`, `C`, `D` (ghi rõ trong `config_json`: dataset train, danh sách lớp khớp taxonomy, giấy phép) |
 | TRAIN_SUBSET.source | `random` hoặc `mined` (khi `mined` thì có `miner_run_id`) |
-| PREDICTION | Chỉ lưu box có `score ≥ 0.1` để gọn; `pts_in_box` đếm từ point cloud |
+| PREDICTION | Lưu sau NMS với `score ≥ 0.1` để giữ box bất định cho R1′; `pts_in_box` đếm từ point cloud |
 | FRAME_SIGNAL | Tổng hợp từ PREDICTION + point cloud; **không** dùng nhãn |
 | MINER_RUN.miner_type | `label_free` (không nhìn nhãn, đọc FRAME_SIGNAL) hoặc `label_based` (đọc GT_TAG) |
 

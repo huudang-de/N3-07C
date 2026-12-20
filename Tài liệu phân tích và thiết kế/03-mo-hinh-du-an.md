@@ -68,7 +68,10 @@ flowchart TD
 score(f) = Σ w_i · s_i(f)  +  β · max(0, số_loại_vượt_ngưỡng(f) − 1)
 ```
 - Mặc định `w = (1.0, 0.8, 0.6, 0.7)`, `β = 0.3`; có thể tinh chỉnh trên **tập hiệu chỉnh riêng** (vd 10% scene train), rồi khoá lại trước khi đo trên phần còn lại để không "học thuộc" GT.
-- Xếp hạng có phạt trùng scene (`× 0.85^số frame cùng scene đã chọn`) để Top-K đa dạng.
+- **Quy tắc gộp box → frame:** dùng `Max` cho bất định/cụm lạ (R1′) để bắt frame có 1 vật rất lạ; đếm/tỉ lệ cho xa ít điểm (R2′); phân vị số box cho cảnh đông (R3′) — không dùng `Sum` cho điểm tổng vì sẽ thiên về frame đông xe. Điểm confidence chỉ dùng để **xếp hạng**, không coi là xác suất đúng.
+- **Giữ box bất định:** lưu `PREDICTION` sau NMS với `score threshold` thấp (≥ 0.1) để không làm mất các box `0.2–0.5` mà R1′ cần dùng.
+- **Đa dạng khi chọn Top-K / Top-M:** ngoài phạt trùng scene (`× 0.85^số frame cùng scene đã chọn`), áp thêm **giãn thời gian tối thiểu `Δt ≥ 3 s`** giữa hai frame được chọn để tránh lặp cùng một đoạn đường.
+- **Điều kiện dừng vòng lặp:** dừng khi hết ngân sách hoặc 2 vòng liên tiếp mức tăng < 1 điểm %.
 
 **Miner theo nhãn** dùng chính luật GT (Tài liệu 4) để chấm điểm. Trên lớp A nó luôn đúng (vì nó là GT), nên chỉ dùng để chọn dữ liệu cho nhánh B.
 
@@ -173,3 +176,4 @@ flowchart LR
 - **Chống vòng lặp:** kiểm tra mã của miner không gọi tới bảng nhãn/mô tả scene.
 - **Ý nghĩa thống kê:** báo cáo trung bình ± độ lệch chuẩn qua 3 seed; chỉ kết luận khi chênh lệch vượt dao động.
 - **Kiểm tra trực quan:** xem tay 20 frame Top-K mỗi loại để phát hiện lỗi luật hoặc lỗi tín hiệu.
+- **Phân tích 4 nguồn lỗi:** khi giải thích kết quả kém, tách rõ: (1) thiếu/sai nhãn GT, (2) dữ liệu cảm biến/hiệu chuẩn, (3) lệch ngưỡng score/NMS, (4) lỗi thật của mô hình.
