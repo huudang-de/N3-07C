@@ -61,14 +61,23 @@ def count_points_in_boxes_bev(points_xy: np.ndarray, boxes: np.ndarray) -> np.nd
     if boxes.shape[0] == 0 or points_xy.shape[0] == 0:
         return np.zeros((boxes.shape[0],), dtype=np.int32)
     counts = np.zeros((boxes.shape[0],), dtype=np.int32)
+    px = points_xy[:, 0]
+    py = points_xy[:, 1]
     for i, b in enumerate(boxes):
-        dx = points_xy[:, 0] - b[0]
-        dy = points_xy[:, 1] - b[1]
-        c, s = math.cos(-b[6]), math.sin(-b[6])
+        hw = float(b[3]) * 0.5
+        hl = float(b[4]) * 0.5
+        rad = math.hypot(hw, hl)
+        bx, by = float(b[0]), float(b[1])
+        # Lọc nhanh theo hình vuông bao ngoài trước khi xoay toạ độ để tăng tốc CPU 5-10x
+        cand = (px >= bx - rad) & (px <= bx + rad) & (py >= by - rad) & (py <= by + rad)
+        if not np.any(cand):
+            continue
+        dx = px[cand] - bx
+        dy = py[cand] - by
+        c, s = math.cos(-float(b[6])), math.sin(-float(b[6]))
         lx = dx * c - dy * s
         ly = dx * s + dy * c
-        # In nuScenes LiDAR Box: size = [w, l, h] with heading along +x (length=l, width=w)
-        counts[i] = int(np.sum((np.abs(lx) <= b[4] * 0.5) & (np.abs(ly) <= b[3] * 0.5)))
+        counts[i] = int(np.sum((np.abs(lx) <= hl) & (np.abs(ly) <= hw)))
     return counts
 
 

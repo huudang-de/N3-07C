@@ -61,14 +61,24 @@ def compute_pc_frame_stats(
     conf_boxes = pred_boxes[pred_scores >= crowd_score_min] if pred_boxes.shape[0] > 0 else pred_boxes
     if conf_boxes.shape[0] > 0:
         covered = np.zeros(fg_xy.shape[0], dtype=bool)
+        fx, fy = fg_xy[:, 0], fg_xy[:, 1]
         for b in conf_boxes:
-            dx = fg_xy[:, 0] - b[0]
-            dy = fg_xy[:, 1] - b[1]
+            hw = float(b[3]) * 0.5 + 0.35
+            hl = float(b[4]) * 0.5 + 0.35
+            rad = math.hypot(hw, hl)
+            bx, by = float(b[0]), float(b[1])
+            cand = (~covered) & (fx >= bx - rad) & (fx <= bx + rad) & (fy >= by - rad) & (fy <= by + rad)
+            if not np.any(cand):
+                continue
+            dx = fx[cand] - bx
+            dy = fy[cand] - by
             c, s = math.cos(-float(b[6])), math.sin(-float(b[6]))
             lx = dx * c - dy * s
             ly = dx * s + dy * c
-            # Small +0.35m margin around predicted boxes to avoid double-counting box edges
-            covered |= (np.abs(lx) <= b[4] * 0.5 + 0.35) & (np.abs(ly) <= b[3] * 0.5 + 0.35)
+            in_box = (np.abs(lx) <= hl) & (np.abs(ly) <= hw)
+            if np.any(in_box):
+                idx_cand = np.flatnonzero(cand)
+                covered[idx_cand[in_box]] = True
         unmatched_xy = fg_xy[~covered]
     else:
         unmatched_xy = fg_xy
@@ -161,7 +171,12 @@ def run_inference(
     pred_id = 0
 
     t0 = time.time()
-    for tokens, pts_np_list in loader:
+    try:
+        from tqdm.auto import tqdm
+        it = tqdm(loader, total=len(loader), desc=f"Infer {model_run_id}")
+    except Exception:
+        it = loader
+    for tokens, pts_np_list in it:
         pts_t_list = [torch.from_numpy(p) for p in pts_np_list]
         with torch.amp.autocast("cuda", enabled=use_amp):
             raw = model(pts_t_list)
