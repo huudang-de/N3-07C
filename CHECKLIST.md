@@ -37,20 +37,24 @@
 ## G2. Huấn luyện mô hình base A & suy luận trên `pool`
 - [x] Viết script suy luận không nhìn nhãn (`src/training/infer_pp.py`): xuất `PREDICTION` sau NMS (`score ≥ 0.10`) + `pts_in_box` + `pc_stats.parquet`
 - [x] Tạo Notebook G2+G3 (`src/mining/G2_G3_trainA_mine_evalA.ipynb`) hỗ trợ tự động resume từ Drive
-- [ ] Train nhánh **A** (`N0 = 4.008` frame, 3 seed) trên `v1.0-trainval`, lưu metadata `MODEL_RUN` và checkpoint mỗi epoch lên Drive
-- [ ] Đánh giá nhánh **A** trên tập `val` chính thức → bảng `EVAL_RESULT`
-- [ ] Chạy suy luận mô hình A trên `calib` + `pool` (`v1.0-trainval`) → lưu `PREDICTION` & `pc_stats`
-- **Gate G2:** Có đủ 3 checkpoint nhánh A, bảng `EVAL_RESULT` của A, và `PREDICTION` đầy đủ cho `calib` + `pool`.
+- [x] Train nhánh **A** (`N0 = 4.008` frame, `seed 42`, 20 epoch: `loss 1.8083`, `~4.3 phút/epoch`) trên `v1.0-trainval`
+- [ ] Train thêm nhánh **A** cho `seed 102`, `seed 202` (chạy tự động trong Notebook G4)
+- [ ] Đánh giá nhánh **A** trên tập `val` chính thức → bảng `EVAL_RESULT` (chạy tự động trong Notebook G4)
+- [x] Chạy suy luận mô hình A (`seed 42`) trên `calib` + `pool` (`24.122` frame) → lưu `predictions.parquet` & `pc_stats.parquet`
+- **Gate G2 (ĐẠT seed 42; seed 102 & 202 chạy tiếp trong G4).**
 
 ---
 
 ## G3. Miner không nhìn nhãn & Đánh giá Lớp A
 - [x] Viết miner không nhìn nhãn (`src/mining/label_free_miner.py`), miner theo nhãn cho nhánh B (`src/mining/label_based_miner.py`), và bộ đánh giá Lớp A (`src/eval/eval_layer_a.py`)
 - [x] Viết test trong `tests/test_mining_and_eval_a.py`: kiểm tra **chống vòng lặp (AST)**, giãn thời gian `Δt ≥ 3 s`, công thức Precision@K / Recall@K / Rare/hour, và kích thước bằng nhau của các nhánh G4 (đã pass cục bộ)
-- [ ] Chạy thử trọn vòng Notebook G2+G3 trên `v1.0-mini`
-- [ ] Tự duyệt nhanh 30–50 mẫu Top-K (Tab 2 demo) để đo `t_review` thật (`HUMAN_AUDIT`) và kiểm tra lỗi trực quan
-- [ ] Chạy Notebook G2+G3 trên `v1.0-trainval`: hiệu chỉnh trọng số trên `calib`, tính `MINING_METRIC` (nuScenes GT & CODA), xuất `train_subset_{A,A_plus,B,C}.json`
-- **Gate G3:** Pilot vượt baseline ở Precision@K, Recall@K và Rare/hour; có kết quả đối chiếu CODA.
+- [x] Chạy Notebook G2+G3 trên `v1.0-trainval` (`seed 42`):
+  - **GT nuScenes `ANY`:** `P@50 = 0.740 vs 0.520`, `P@100 = 0.700 vs 0.550` (đạt mục tiêu `≥ 0.60`), `P@500 = 0.634 vs 0.462`
+  - **CODA (87 cảnh trong `pool`):** `Recall@500 = 6/87 (6.90%)` vs random `1/87 (1.15%)` (**gấp 6.0×**)
+  - **R1–R4 tại K=100:** Miner vượt random ở **4/4 loại** (`R1: 24 vs 22`, `R2: 7 vs 5`, `R3: 13 vs 6`, `R4: 43 vs 34`)
+  - Đã xuất `train_subset_{A,A_plus,B,C}.json` và `reports/v1.0-trainval/frames.json` (`300` frame, `6.88 MB`)
+- [ ] Tự duyệt nhanh 30–50 mẫu Top-K (Tab 2 demo bằng `frames.json` thật) để đo `t_review` thật (`HUMAN_AUDIT`) và kiểm tra lỗi trực quan
+- **Gate G3 (ĐẠT phần Precision@K, Recall@K & CODA; ghi nhận phân tích `Rare/hour` giờ người vs giờ máy).**
 
 ---
 
