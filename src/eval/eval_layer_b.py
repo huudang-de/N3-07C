@@ -8,6 +8,7 @@ Chức năng chính:
 """
 from __future__ import annotations
 
+import gc
 import json
 import math
 from pathlib import Path
@@ -167,7 +168,8 @@ def evaluate_checkpoint_on_val(
     branch: str,
     seed: int,
     out_dir: Path,
-    score_thr: float = 0.05,
+    score_thr: float = 0.15,
+    max_per_frame: int = 100,
     batch_size: int = 8,
     num_workers: int = 2,
     run_official_eval: bool = True,
@@ -210,7 +212,7 @@ def evaluate_checkpoint_on_val(
     for batch in loader:
         with torch.amp.autocast("cuda", enabled=use_amp):
             raw = model(batch["points"])
-        decoded = model.decode(raw, score_thr=score_thr, max_per_frame=300)
+        decoded = model.decode(raw, score_thr=score_thr, max_per_frame=max_per_frame)
 
         for tok, gt_b, gt_l, dec in zip(batch["tokens"], batch["gt_boxes"], batch["gt_labels"], decoded):
             gb = gt_b.numpy()
@@ -244,17 +246,26 @@ def evaluate_checkpoint_on_val(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sub_path = out_dir / "nuscenes_val_submission.json"
-    submission_payload = {
-        "meta": {
-            "use_camera": False,
-            "use_lidar": True,
-            "use_radar": False,
-            "use_map": False,
-            "use_external": False,
-        },
-        "results": submission_results,
-    }
-    sub_path.write_text(json.dumps(submission_payload), encoding="utf-8")
+    with open(sub_path, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "meta": {
+                    "use_camera": False,
+                    "use_lidar": True,
+                    "use_radar": False,
+                    "use_map": False,
+                    "use_external": False,
+                },
+                "results": submission_results,
+            },
+            f,
+        )
+
+    # Giải phóng RAM/VRAM ngay trước khi gọi DetectionEval để tránh OOM trên Colab 12.7 GB
+    del submission_results, model, ckpt, loader, ds
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     # 1) Official nuScenes DetectionEval (mAP + NDS + 10 class APs)
     official_rows: List[Dict[str, Any]] = []
@@ -320,7 +331,11 @@ def evaluate_checkpoint_on_val(
     }
     gt_df = pd.DataFrame(gt_rows, columns=["sample_token", "class_name", "x", "y", "distance_m"])
     pred_df = pd.DataFrame(pred_rows, columns=["sample_token", "class_name", "score", "x", "y", "distance_m"])
+    del gt_rows, pred_rows
+    gc.collect()
     sliced_df = compute_sliced_bev_ap(gt_df, pred_df, slice_tokens)
+    del gt_df, pred_df
+    gc.collect()
     sliced_df["map"] = np.where(sliced_df["class_name"] == "ALL", sliced_df["ap"], np.nan)
     sliced_df["nds"] = np.nan
 
