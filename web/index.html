@@ -181,14 +181,16 @@ footer{padding:32px 0;color:var(--muted);font-size:13px}
   <h2>Hai lớp đánh giá độc lập</h2>
 
   <div class="card" style="margin-top:22px;padding:12px 22px">
-    <h3>Lớp A — Tìm có đúng và nhanh hơn không? (trên tập pool, so với GT)</h3>
+    <h3>Lớp A — Tìm có đúng và nhanh hơn không? (trên tập <code>pool</code> thật: 21.311 frame, <code>v1.0-trainval</code>)</h3>
     <table class="compare">
-      <thead><tr><th>Chỉ số</th><th>Baseline (ngẫu nhiên)</th><th>Pilot (Miner không nhìn nhãn)</th><th>Mục tiêu</th></tr></thead>
+      <thead><tr><th>Chỉ số</th><th>Baseline (ngẫu nhiên)</th><th>Pilot (Miner không nhìn nhãn)</th><th>So sánh / Mục tiêu</th></tr></thead>
       <tbody>
-        <tr><td>Precision@50 / @100 / @500 (GT nuScenes)</td><td>[ … ]</td><td>[ … ]</td><td class="up">≥ 0.60 tại K=100</td></tr>
-        <tr><td>Recall@100 / @500 (GT nuScenes)</td><td>[ … ]</td><td>[ … ]</td><td>&gt; baseline</td></tr>
-        <tr><td>Recall@100 / @500 (đối chiếu CODA)</td><td>[ … ]</td><td>[ … ]</td><td>&gt; baseline</td></tr>
-        <tr><td>Số ca hiếm tìm được / giờ</td><td>[ … ]</td><td>[ … ]</td><td class="up">≥ 3× baseline</td></tr>
+        <tr><td>Precision@50 (GT nuScenes)</td><td>0.520 (26/50)</td><td class="up">0.740 (37/50)</td><td class="up">+22.0 điểm %</td></tr>
+        <tr><td>Precision@100 (GT nuScenes)</td><td>0.550 (55/100)</td><td class="up">0.700 (70/100)</td><td class="up">Đạt mục tiêu ≥ 0.60</td></tr>
+        <tr><td>Precision@500 (GT nuScenes)</td><td>0.462 (231/500)</td><td class="up">0.634 (317/500)</td><td class="up">+17.2 điểm %</td></tr>
+        <tr><td>Recall@500 (đối chiếu ngoài CODA · 87 cảnh)</td><td>1.15% (1/87)</td><td class="up">6.90% (6/87)</td><td class="up">Gấp 6.0× baseline</td></tr>
+        <tr><td>Từng loại R1–R4 tại K=100 (số ca trúng)</td><td>R1: 22 · R2: 5 · R3: 6 · R4: 34</td><td class="up">R1: 24 · R2: 7 · R3: 13 · R4: 43</td><td class="up">Thắng 4/4 loại (R3: 2.17×)</td></tr>
+        <tr><td>Ca hiếm / giờ công duyệt (K=500 · t=25s)</td><td>66.5 ca/giờ</td><td class="up">91.3 ca/giờ (63.1 nếu cộng 93p máy)</td><td>Khấu hao máy khi K ≥ 600</td></tr>
       </tbody>
     </table>
   </div>

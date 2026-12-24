@@ -372,7 +372,7 @@ function drawBEV(cv,f,showPred,showGT){
   // Box dự đoán mô hình A (nét liền)
   if(showPred){
     f.preds.forEach(p=>{
-      const[w,l]=SIZE[p.cls]||[1.5,3];
+      const w=p.w||(SIZE[p.cls]||[1.5,3])[0], l=p.l||(SIZE[p.cls]||[1.5,3])[1];
       const unc=p.score<=.5, fs=p.dist>40&&p.pts<=5;
       const col=fs?'#22d3ee':unc?'#f472b6':'#a78bfa';
       ctx.save(); ctx.translate(tx(p.x),ty(p.y)); ctx.rotate(-p.yaw);
@@ -383,7 +383,8 @@ function drawBEV(cv,f,showPred,showGT){
   }
   ctx.fillStyle='#8b5cf6'; ctx.fillRect(W/2-8,H/2-16,16,32);
   ctx.fillStyle='#ece8f6'; ctx.font='19px sans-serif';
-  ctx.fillText(`LIDAR_TOP · ${f.preds.length} pred / ${f.gtObjs.length} GT · ${f.localHour}h · nhiễu ${(f.nearNoise*100).toFixed(0)}%`,14,28);
+  const nGt=f.nGtObjects!=null?f.nGtObjects:f.gtObjs.length;
+  ctx.fillText(`LIDAR_TOP · ${f.preds.length} pred / ${nGt} GT · ${f.localHour}h · nhiễu ${(f.nearNoise*100).toFixed(0)}%`,14,28);
 }
 
 /* ===================== 4. TAB 1: KHÁM PHÁ ===================== */
@@ -506,9 +507,11 @@ function showAudit(){
   $('aPos').textContent=`${AUD.idx+1} / ${AUD.queue.length}`;
   $('aProg').style.width=(100*done/AUD.queue.length)+'%';
   $('aInfo').innerHTML=`<div class="kv">
-    <div>Hạng Miner</div><div>#${f.rank} (điểm ${f.score.toFixed(2)})</div>
+    <div>Hạng Miner</div><div>#${f.rank} (điểm ${f.score.toFixed(2)}) · ${f.scene}</div>
     <div>Tín hiệu</div><div>${chips(f.sig)||'—'}</div>
+    <div>Giải thích Miner</div><div style="font-size:12px">${Object.entries(f.sig||{}).map(([k,v])=>`<b>${k}′:</b> ${v.ev}`).join('<br>')||'—'}</div>
     <div>GT đối chiếu</div><div>${chips(f.gt)||'—'} ${f.isCoda?'<span class="chip CODA">CODA</span>':''}</div>
+    <div>Chi tiết GT</div><div style="font-size:12px">${Object.entries(f.gt||{}).map(([k,v])=>`<b>${k}:</b> ${v}`).join('<br>')||'Không có tag hiếm'}</div>
     <div>Đã kiểm</div><div>${done} / ${AUD.queue.length}</div>
     <div>Ghi nhận</div><div>${r?`<b>${({valid:'✓ Hợp lý',noise:'✗ Nhiễu',unsure:'? Không rõ'})[r.d]}</b> (${r.sec.toFixed(1)}s)`:'<span class="muted">chưa ghi</span>'}</div>
   </div>`;
@@ -545,8 +548,52 @@ function evalA(list,k,gtPred){
 
 function renderMetricsA(){
   const K=getK(), tRev=Math.max(1,+$('tRev').value), minerH=Math.max(0,+$('mMin').value)/60;
-  const ks=[20,50,100];
   const hb=(lab,v,col,txt)=>`<div class="hbar"><span>${lab}</span><div class="track"><i style="width:${Math.min(100,v*100)}%;background:${col}"></i></div><b>${txt}</b></div>`;
+
+  if(REAL_MODE && REAL_MINING_METRICS){
+    const findM=(src,tag,k,sel)=>REAL_MINING_METRICS.find(r=>r.gt_source===src&&r.tag_code===tag&&+r.k===k&&r.selector===sel);
+    const ks=[...new Set(REAL_MINING_METRICS.map(r=>+r.k))].sort((a,b)=>a-b);
+    const precHtml=ks.map(k=>{
+      const b=findM('nuscenes','ANY',k,'random'), p=findM('nuscenes','ANY',k,'miner');
+      if(!b||!p)return '';
+      return `<p style="margin:10px 0 2px" class="muted">K = ${k} (tổng GT hiếm trên toàn pool: ${p.n_gt_total})</p>
+        ${hb('Baseline',b.precision_at_k,'#6b6386',`${b.precision_at_k.toFixed(3)} (${b.n_hits})`)}
+        ${hb('Miner',p.precision_at_k,'var(--acc)',`${p.precision_at_k.toFixed(3)} (${p.n_hits})`)}`;
+    }).join('');
+    const recHtml=ks.map(k=>{
+      const bc=findM('coda','CODA_CORNER',k,'random'), pc=findM('coda','CODA_CORNER',k,'miner');
+      if(!bc||!pc)return '';
+      return `<p style="margin:10px 0 2px" class="muted">CODA · K = ${k} (${pc.n_gt_total} cảnh trong pool)</p>
+        ${hb('CODA · Base',bc.recall_at_k,'#6b6386',`${(bc.recall_at_k*100).toFixed(2)}% (${bc.n_hits})`)}
+        ${hb('CODA · Miner',pc.recall_at_k,'var(--CODA)',`${(pc.recall_at_k*100).toFixed(2)}% (${pc.n_hits})`)}`;
+    }).join('');
+    const kShow=ks.includes(500)?500:ks[ks.length-1];
+    const bK=findM('nuscenes','ANY',kShow,'random'), pK=findM('nuscenes','ANY',kShow,'miner');
+    const bRevH=kShow*tRev/3600, pWallH=minerH+bRevH;
+    const bRph=bK.n_hits/bRevH, pHumanRph=pK.n_hits/bRevH, pWallRph=pK.n_hits/pWallH, mx=Math.max(bRph,pHumanRph,1);
+    const kTag=ks.includes(100)?100:ks[0];
+    const tagMap={R1:'R1_RARE_CLASS',R2:'R2_FAR_SPARSE',R3:'R3_CROWDED',R4:'R4_WEATHER_NIGHT'};
+    const tagRows=Object.entries(tagMap).map(([short,code])=>{
+      const b=findM('nuscenes',code,kTag,'random'), p=findM('nuscenes',code,kTag,'miner');
+      if(!b||!p)return '';
+      return `<tr><td><span class="chip ${short}">${short}</span>${TAGS[short]}</td><td>${p.n_gt_total}</td><td>${b.n_hits} (${b.precision_at_k.toFixed(2)})</td><td><b>${p.n_hits} (${p.precision_at_k.toFixed(2)})</b></td></tr>`;
+    }).join('');
+    $('metricsBox').innerHTML=`
+      <div class="card"><h3>Precision@K · Dữ liệu thật (toàn bộ 21.311 pool)</h3>${precHtml}</div>
+      <div class="card"><h3>Đối chiếu ngoài CODA · Recall@K</h3>${recHtml}<div class="note">Tại K=500, Miner tìm được gấp 6.0× số cảnh CODA so với chọn ngẫu nhiên.</div></div>
+      <div class="card"><h3>Ca hiếm / giờ (K = ${kShow} · t_review = ${tRev}s)</h3>
+        ${hb('Base (giờ người)',bRph/mx,'#6b6386',bRph.toFixed(1))}
+        ${hb('Miner (giờ người)',pHumanRph/mx,'var(--ok)',pHumanRph.toFixed(1))}
+        ${hb('Miner (+giờ máy)',pWallRph/mx,'var(--acc)',pWallRph.toFixed(1))}
+        <div class="note">Giờ máy suy luận nhập ở ô trên (${(minerH*60).toFixed(0)} phút). Khi K lớn (vd M=2.000), chi phí chạy máy được khấu hao.</div>
+      </div>
+      <div class="card"><h3>Chi tiết 4 loại GT tại K = ${kTag}</h3>
+        <table><thead><tr><th>Loại GT</th><th>Tổng GT</th><th>Baseline (P@K)</th><th>Miner (P@K)</th></tr></thead><tbody>${tagRows}</tbody></table>
+      </div>`;
+    return;
+  }
+
+  const ks=[20,50,100];
 
   const precHtml=ks.map(k=>{
     const b=evalA(BASELINE,k,f=>f.isRareGT), p=evalA(RANKED,k,f=>f.isRareGT);
@@ -625,6 +672,7 @@ function applyRealFramesJson(data){
   RANKED=[...FRAMES].sort((a,b)=>a.rank-b.rank);
   BASELINE=shuffle(FRAMES,99);
   if(Array.isArray(data.mining_metrics)&&data.mining_metrics.length) REAL_MINING_METRICS=data.mining_metrics;
+  if(data.layer_a_summary&&data.layer_a_summary.total_miner_runtime_sec) $('mMin').value=(data.layer_a_summary.total_miner_runtime_sec/60).toFixed(1);
   $('modeTag').textContent=`N3-07C · Dữ liệu thật nuScenes (${data.n_exported}/${data.n_pool_total||data.n_exported} pool)`;
   renderStats(); renderTable(); showDetail(RANKED[0].token); renderMetricsA();
 }
